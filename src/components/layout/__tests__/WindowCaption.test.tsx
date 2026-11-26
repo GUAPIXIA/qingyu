@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { getDefaultSettings } from '../../../../shared/defaults'
+import { _resetThemeTransitionForTest } from '../../../lib/themeTransition'
 import { useSettingsStore } from '../../../store/useSettingsStore'
 import { WindowCaption } from '../WindowCaption'
 
@@ -31,6 +32,7 @@ describe('WindowCaption', () => {
   })
 
   afterEach(() => {
+    _resetThemeTransitionForTest()
     delete (window as unknown as { qingyuWindowControls?: unknown }).qingyuWindowControls
   })
 
@@ -96,8 +98,70 @@ describe('WindowCaption', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '切换为浅色模式' }))
     expect(useSettingsStore.getState().settings.theme).toBe('light')
+    expect(screen.getByRole('button', { name: '切换为深色模式' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: '切换为深色模式' }))
     expect(useSettingsStore.getState().settings.theme).toBe('dark')
+    expect(screen.getByRole('button', { name: '切换为浅色模式' })).toBeInTheDocument()
+  })
+
+  it('键盘触发主题按钮时以按钮中心为圆心发起 View Transition 扩散', async () => {
+    installWindowControls('win32')
+    document.documentElement.className = 'dark'
+    const animateMock = vi.fn().mockReturnValue({ cancel: vi.fn() })
+    const originalAnimate = document.documentElement.animate
+    const originalStart = (document as unknown as { startViewTransition?: unknown }).startViewTransition
+    document.documentElement.animate = animateMock as unknown as typeof document.documentElement.animate
+
+    let resolveReady!: () => void
+    let resolveFinished!: () => void
+    Object.defineProperty(document, 'startViewTransition', {
+      configurable: true,
+      writable: true,
+      value: vi.fn((cb: () => void) => {
+        cb()
+        return {
+          ready: new Promise<void>((res) => { resolveReady = res }),
+          finished: new Promise<void>((res) => { resolveFinished = res }),
+          updateCallbackDone: Promise.resolve(),
+          skipTransition: vi.fn(),
+        }
+      }),
+    })
+
+    try {
+      render(<WindowCaption />)
+      const button = screen.getByRole('button', { name: '切换为浅色模式' })
+      button.getBoundingClientRect = () =>
+        ({ left: 800, top: 0, width: 42, height: 30, right: 842, bottom: 30, x: 800, y: 0, toJSON: () => ({}) }) as DOMRect
+
+      fireEvent.click(button, { clientX: 0, clientY: 0, detail: 0 })
+      expect(useSettingsStore.getState().settings.theme).toBe('light')
+      expect(document.documentElement.classList.contains('light')).toBe(true)
+
+      resolveReady()
+      await waitFor(() => expect(animateMock).toHaveBeenCalledTimes(1))
+      const [keyframes, options] = animateMock.mock.calls[0]
+      expect(keyframes.clipPath[0]).toBe('circle(0px at 821px 15px)')
+      expect(options).toMatchObject({
+        duration: 400,
+        easing: 'ease-out',
+        pseudoElement: '::view-transition-new(root)',
+      })
+
+      resolveFinished()
+      await waitFor(() => expect(document.documentElement.classList.contains('theme-transitioning')).toBe(false))
+    } finally {
+      document.documentElement.animate = originalAnimate
+      if (originalStart === undefined) {
+        delete (document as unknown as { startViewTransition?: unknown }).startViewTransition
+      } else {
+        Object.defineProperty(document, 'startViewTransition', {
+          configurable: true,
+          writable: true,
+          value: originalStart,
+        })
+      }
+    }
   })
 })

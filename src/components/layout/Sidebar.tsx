@@ -360,26 +360,39 @@ export function Sidebar() {
         </div>
       </nav>
 
-      {/* 底部：设置与收起同一行，连接状态（模型名）单独一行 */}
-      <div className={cn('shrink-0 border-t border-tavern-border-soft p-2', !sidebarCollapsed && 'pl-4 pr-2.5')}>
+      {/* 底部：展开态为图标行+状态行；收起态垂直排布并保留底部呼吸空间 */}
+      <div
+        className={cn(
+          'shrink-0 border-t border-tavern-border-soft',
+          sidebarCollapsed ? 'px-2 pt-2 pb-3.5' : 'p-2 pl-4 pr-2.5',
+        )}
+      >
         {sidebarCollapsed ? (
-          <>
-            <SidebarLink item={SETTINGS_ITEM} collapsed onClick={handleNavigation} trailing={updateDot} />
-            <div className="mt-1 flex flex-col items-center gap-1">
-              <button
-                onClick={toggleSidebar}
-                className="grid h-8 w-8 place-items-center rounded-md text-tavern-text-muted hover:text-tavern-text hover:bg-tavern-bg-hover transition-colors"
-                title="展开侧栏"
-                aria-label="展开侧栏"
-              >
-                <MorphingIcon icon={PanelLeft} className="w-4 h-4" />
-              </button>
-              <span
-                className={cn('h-2 w-2 shrink-0 rounded-full', isConnected ? 'bg-tavern-success' : 'bg-tavern-danger')}
-                title={modelLabel}
-              />
-            </div>
-          </>
+          <div className="flex flex-col items-center gap-1">
+            <SidebarLink
+              item={SETTINGS_ITEM}
+              collapsed
+              onClick={handleNavigation}
+              trailing={updateDot}
+              className="h-9"
+            />
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              className="grid h-9 w-full place-items-center rounded-xl text-tavern-text-muted hover:text-tavern-text hover:bg-tavern-bg-hover transition-colors"
+              title="展开侧栏"
+              aria-label="展开侧栏"
+            >
+              <MorphingIcon icon={PanelLeft} className="w-[18px] h-[18px]" />
+            </button>
+            <span
+              className={cn(
+                'mt-1.5 h-2 w-2 shrink-0 rounded-full',
+                isConnected ? 'bg-tavern-success animate-pulse-soft' : 'bg-tavern-danger',
+              )}
+              title={modelLabel}
+            />
+          </div>
         ) : (
           <>
             {/* 设置 / 帮助 / 公告：三个图标并排；收起按钮靠右 */}
@@ -388,6 +401,7 @@ export function Sidebar() {
               <FooterIconLink item={HELP_ITEM} onClick={handleNavigation} />
               <FooterIconLink item={ANNOUNCEMENTS_ITEM} onClick={handleNavigation} />
               <button
+                type="button"
                 onClick={toggleSidebar}
                 className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-tavern-text-muted hover:text-tavern-text hover:bg-tavern-bg-hover transition-colors"
                 title="收起侧栏"

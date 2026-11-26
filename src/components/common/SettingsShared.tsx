@@ -122,14 +122,16 @@ export function OptionGroup<T extends string>({
 }: {
   value: T
   options: { value: T; label: string; render?: () => React.ReactNode }[]
-  onChange: (v: T) => void
+  onChange: (v: T, event?: React.MouseEvent<HTMLButtonElement>) => void
 }) {
   return (
     <div className="flex flex-wrap gap-2">
       {options.map((opt) => (
         <button
+          type="button"
           key={opt.value}
-          onClick={() => onChange(opt.value)}
+          aria-pressed={value === opt.value}
+          onClick={(event) => onChange(opt.value, event)}
           className={cn(
             'px-3 py-1.5 rounded-md text-sm border transition-colors',
             value === opt.value

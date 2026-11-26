@@ -2,6 +2,7 @@ import { Loader2, Check, Sun, Moon, Monitor, Type, Upload as UploadIcon, Trash2,
 import { SectionCard, OptionGroup } from '../../components/common/SettingsShared'
 import { THEME_COLORS, BUILTIN_FONTS } from '../../utils/defaults'
 import { cn } from '../../lib/utils'
+import { switchThemeWithTransition } from '../../lib/themeTransition'
 import type { Settings, CustomFont } from '../../../shared/types'
 
 interface AppearanceSectionProps {
@@ -134,7 +135,13 @@ export function AppearanceSection(props: AppearanceSectionProps) {
                 <label className="label">主题模式</label>
                 <OptionGroup<Settings['theme']>
                   value={settings.theme}
-                  onChange={(v) => updateSettings({ theme: v })}
+                  onChange={(v, event) =>
+                    switchThemeWithTransition({
+                      nextTheme: v,
+                      applyState: () => updateSettings({ theme: v }),
+                      event,
+                    })
+                  }
                   options={[
                     { value: 'dark', label: '深色', render: () => <span className="inline-flex items-center gap-1"><Moon className="w-3.5 h-3.5" />深色</span> },
                     { value: 'light', label: '浅色', render: () => <span className="inline-flex items-center gap-1"><Sun className="w-3.5 h-3.5" />浅色</span> },
@@ -201,7 +208,7 @@ export function AppearanceSection(props: AppearanceSectionProps) {
                     step="1"
                     value={settings.fontSizeCustom || 16}
                     onChange={(e) => updateSettings({ fontSizeCustom: Number(e.target.value) })}
-                    className="flex-1 h-1.5 rounded-full appearance-none bg-tavern-bg-hover cursor-pointer accent-tavern-accent [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-tavern-accent"
+                    className="flex-1"
                   />
                   <span className="text-xs text-tavern-text-muted">26</span>
                 </div>
@@ -239,7 +246,7 @@ export function AppearanceSection(props: AppearanceSectionProps) {
                   step="8"
                   value={settings.messageWidth ?? 768}
                   onChange={(e) => updateSettings({ messageWidth: Number(e.target.value) })}
-                  className="w-full accent-tavern-accent mt-1"
+                  className="mt-1.5 w-full"
                 />
                 <div className="flex gap-2 mt-1.5">
                   {[480, 768, 1024].map(v => (
@@ -274,7 +281,7 @@ export function AppearanceSection(props: AppearanceSectionProps) {
                   step="2"
                   value={settings.messageSpacing}
                   onChange={(e) => updateSettings({ messageSpacing: Number(e.target.value) })}
-                  className="w-full accent-tavern-accent mt-1"
+                  className="mt-1.5 w-full"
                 />
                 <div className="flex gap-2 mt-1.5">
                   {[8, 20, 36].map(v => (

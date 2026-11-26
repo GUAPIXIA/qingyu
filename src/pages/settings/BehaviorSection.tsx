@@ -121,7 +121,7 @@ export function BehaviorSection({ settings, updateSettings }: BehaviorSectionPro
                 step="1"
                 value={blurStrength}
                 onChange={(event) => updateSettings({ coverBlurStrength: Number(event.target.value) })}
-                className="mt-3 h-1.5 w-full cursor-pointer appearance-none rounded-full bg-tavern-bg-hover accent-tavern-accent"
+                className="mt-3 w-full"
               />
               <div className="mt-3 grid grid-cols-4 gap-2">
                 {[0, 8, 16, 24].map((value) => (

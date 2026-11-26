@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### 新增（主题切换圆形扩散动画）
+
+- **圆形扩散过渡**：新增 `src/lib/themeTransition.ts`，接入原生 `document.startViewTransition`，对 `::view-transition-new(root)` 执行 `400ms` `ease-out` 的圆形 `clip-path` 展开动画（终点半径取圆心到视口四角的最大欧氏距离）；鼠标点击以点击位置为圆心，键盘触发以按钮中心为圆心；关闭默认交叉淡入淡出与 `plus-lighter` 混合，过渡期间通过 `html.theme-transitioning` 临时屏蔽元素 `transition` 避免局部滞后或重影。
+- **双入口与状态保护**：顶部自绘标题栏（`WindowCaption`）与设置页外观模式（`AppearanceSection` / `OptionGroup`）统一复用该过渡逻辑；实际明暗结果未变化、系统开启 `prefers-reduced-motion: reduce` 或 API 不可用时直接切换；连续快速点击时立即跳过旧过渡并进入 `120ms` 冷却直接提交目标主题（配合实时 store 读取与看门狗兜底），避免连续重建快照引发合成器黑屏或 `unhandledrejection`。顺带补齐 `src/lib/preview.ts` 的 `sessionSync` 预览 mock。
+- **测试**：新增 `src/lib/__tests__/themeTransition.test.ts`；`WindowCaption.test.tsx` 增补按钮标签切换与键盘触发扩散测试。
+
+### 优化（桌面端标题栏、侧栏收起态及全站表单控件细节）
+
+- **标题栏与侧栏收起态**：`WindowCaption` 左上角调整为「`18×18` 品牌图标 + `12px` 轻语」固定左对齐（`padding-left: 14px`），不随侧栏收起/展开跳动；`Sidebar` 收起态底部保持垂直排布并统一「设置 / 展开侧栏」为 `h-9` 与 `18px` 图标，增加底部留白（`pb-3.5`）避免状态绿点贴底堆积。
+- **统一原生下拉展开样式**：在 `src/index.css` 基于 `appearance: base-select` 与 `::picker(select)` 统一定制全站 `<select>` 弹出面板（圆角卡片、主题高亮与 `✓` 标记、细线箭头旋转动效、明暗 `color-scheme` 修正并兼容 `appearance-none` 自定义箭头）。
+- **页面细节打磨**：收紧设置页顶栏分区标签间距并隐藏横向滚动条（`900×600` 最小窗口完整平铺无截断），状态胶囊改用语义主题变量（`.status-pill--*`）；统一全站 `input[type='range']` 滑动条与 `input[type='checkbox']` 复选框样式；对齐角色管理页顶栏/筛选栏控件高度（`38px`）与 `rounded-lg` 圆角；全球滚动条收细为 `6px`；适当压深浅色模式下 6 套主题强调色以提升白底可读性。
+
 ## [0.23.0] - 2026-11-17
 
 ### 修复（角色卡毛玻璃开关导致卡片跳位）

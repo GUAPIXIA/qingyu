@@ -5,6 +5,7 @@ import { useCharacterStore } from './store/useCharacterStore'
 import { useChatStore } from './store/useChatStore'
 import { useGroupChatStore } from './store/useGroupChatStore'
 import { useSessionSync } from './hooks/useSessionSync'
+import { applyThemeToDocument } from './lib/themeTransition'
 import { BUILTIN_FONTS } from './utils/defaults'
 import { logError } from './lib/logger'
 import { pushToast } from './store/useToastStore'
@@ -58,23 +59,12 @@ export default function App() {
 
   // L-03 修复：应用主题 + 监听系统主题变化
   useEffect(() => {
-    const root = document.documentElement
-    const mq = window.matchMedia('(prefers-color-scheme: dark)')
-
-    const applyTheme = () => {
-      root.classList.remove('dark', 'light')
-      if (settings.theme === 'system') {
-        root.classList.add(mq.matches ? 'dark' : 'light')
-      } else {
-        root.classList.add(settings.theme)
-      }
-    }
-
-    applyTheme()
+    applyThemeToDocument(settings.theme)
 
     // system 模式下监听系统主题变化
     if (settings.theme === 'system') {
-      const handler = () => applyTheme()
+      const mq = window.matchMedia('(prefers-color-scheme: dark)')
+      const handler = () => applyThemeToDocument('system')
       mq.addEventListener('change', handler)
       return () => mq.removeEventListener('change', handler)
     }

@@ -1,6 +1,12 @@
 import { useState, useMemo, useEffect, useCallback, useDeferredValue, useRef } from "react"
 import { useNavigate } from "react-router-dom"
 import { usePersistentState } from "../lib/usePersistentState"
+import {
+  CHARACTER_SORT_STORAGE_KEY,
+  isCharacterSortKey,
+  sortCharactersForDisplay,
+  type CharacterSortKey,
+} from "../lib/characterOrder"
 import { useCharacterStore } from "../store/useCharacterStore"
 import { useToastStore } from "../store/useToastStore"
 import { CharacterCard } from "../components/character/CharacterCard"
@@ -16,7 +22,6 @@ import type { Character } from "../../shared/types"
 import type { CharacterImportConflictPolicy } from "../../shared/ipc-api"
 
 type CardSize = "sm" | "md" | "lg"
-type SortKey = "updatedAt" | "createdAt" | "name"
 
 function loadCardSize(): CardSize {
   try { return (localStorage.getItem("char-card-size") as CardSize) || "md" } catch { return "md" }
@@ -38,8 +43,8 @@ export function CharactersPage() {
     validate: (value): value is "grid" | "list" => value === "grid" || value === "list",
   })
   const [cardSize, setCardSize] = useState<CardSize>(loadCardSize)
-  const [sortKey, setSortKey] = usePersistentState<SortKey>("characters-sort-key", "updatedAt", {
-    validate: (value): value is SortKey => value === "updatedAt" || value === "createdAt" || value === "name",
+  const [sortKey, setSortKey] = usePersistentState<CharacterSortKey>(CHARACTER_SORT_STORAGE_KEY, "updatedAt", {
+    validate: isCharacterSortKey,
   })
   const [detailCharacter, setDetailCharacter] = useState<Character | null>(null)
   const [batchResult, setBatchResult] = useState<{ total: number; successCount: number; failCount: number; skippedCount: number; canceled: boolean; fails: { name: string; error: string }[]; skippedIdentical: number; copied: number; overwritten: number; notes: string[] } | null>(null)
@@ -64,11 +69,7 @@ export function CharactersPage() {
         return nameMatch || tagMatch || descMatch || personalityMatch || scenarioMatch
       })
     }
-    return [...result].sort((a, b) => {
-      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
-      if (sortKey === "name") return a.name.localeCompare(b.name)
-      return (b[sortKey] as number) - (a[sortKey] as number)
-    })
+    return sortCharactersForDisplay(result, sortKey)
   }, [characters, deferredSearch, sortKey])
 
   const handleCardSizeChange = (size: CardSize) => {
@@ -334,7 +335,7 @@ export function CharactersPage() {
             value={importConflict}
             onChange={(e) => handleImportConflictChange(e.target.value as CharacterImportConflictPolicy)}
             disabled={importBusy}
-            className="shrink-0 text-xs bg-tavern-bg-hover border border-tavern-border rounded-md px-2 py-1.5 text-tavern-text-soft outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+            className="h-[38px] shrink-0 rounded-lg border border-tavern-border bg-tavern-bg-card px-3 text-xs font-medium text-tavern-text-soft outline-none transition-colors hover:bg-tavern-bg-hover focus:border-tavern-accent disabled:opacity-50 disabled:cursor-not-allowed"
             title="导入时遇到同名但内容不同的角色卡如何处理（内容相同的卡始终自动跳过）"
             aria-label="同名冲突时"
           >
@@ -373,8 +374,8 @@ export function CharactersPage() {
             <ArrowDownUp className="w-3.5 h-3.5 text-tavern-text-muted" />
             <select
               value={sortKey}
-              onChange={(e) => setSortKey(e.target.value as SortKey)}
-              className="text-xs bg-tavern-bg-hover border border-tavern-border rounded-md px-2 py-1.5 text-tavern-text-soft outline-none"
+              onChange={(e) => setSortKey(e.target.value as CharacterSortKey)}
+              className="h-[38px] rounded-lg border border-tavern-border bg-tavern-bg-soft px-3 text-xs font-medium text-tavern-text-soft outline-none transition-colors hover:bg-tavern-bg-hover focus:border-tavern-accent"
             >
               <option value="updatedAt">最近更新</option>
               <option value="createdAt">创建时间</option>

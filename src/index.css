@@ -44,10 +44,10 @@
   --tavern-danger: #c75450;
   --tavern-success: #4a9e4a;
   --tavern-warning: #c89820;
-  /* 强调色（默认琥珀金） */
-  --color-accent: #d4a574;
-  --color-accent-hover: #c49060;
-  --color-accent-soft: rgba(212, 165, 116, 0.12);
+  /* 强调色（默认琥珀金：浅色模式压深以保证文字/白字按钮对比度） */
+  --color-accent: #b87c3e;
+  --color-accent-hover: #a1682e;
+  --color-accent-soft: rgba(184, 124, 62, 0.12);
 
   /* 对话片段样式（三色收敛：对白正文继承气泡主文字色；行内引号/说话人名/叙述为仅有的强调色） */
   --dialogue-text: #c2410c;   /* 行内引号文字色（短片段，长对白不再用彩色正文） */
@@ -80,45 +80,45 @@
   --action-text: #9ca3af;
 }
 
-/* 主题色变量 - 通过 JS 动态设置 */
+/* 主题色变量 - 浅色模式采用高对比强调色，深色模式恢复明亮色值 */
 .theme-amber {
-  --color-accent: #d4a574;
-  --color-accent-hover: #e0b585;
-  --color-accent-soft: rgba(212, 165, 116, 0.12);
+  --color-accent: #b87c3e;
+  --color-accent-hover: #a1682e;
+  --color-accent-soft: rgba(184, 124, 62, 0.12);
 }
 .theme-emerald {
-  --color-accent: #6ec97e;
-  --color-accent-hover: #82d892;
-  --color-accent-soft: rgba(110, 201, 126, 0.12);
+  --color-accent: #3d9a50;
+  --color-accent-hover: #2f8240;
+  --color-accent-soft: rgba(61, 154, 80, 0.12);
 }
 .theme-ocean {
-  --color-accent: #5b9bd5;
-  --color-accent-hover: #73b0e0;
-  --color-accent-soft: rgba(91, 155, 213, 0.12);
+  --color-accent: #3a7ec2;
+  --color-accent-hover: #2c6aa8;
+  --color-accent-soft: rgba(58, 126, 194, 0.12);
 }
 .theme-rose {
-  --color-accent: #d57a9b;
-  --color-accent-hover: #e08ead;
-  --color-accent-soft: rgba(213, 122, 155, 0.12);
+  --color-accent: #bf5279;
+  --color-accent-hover: #a84065;
+  --color-accent-soft: rgba(191, 82, 121, 0.12);
 }
 .theme-purple {
-  --color-accent: #a78bfa;
-  --color-accent-hover: #c4b5fd;
-  --color-accent-soft: rgba(167, 139, 250, 0.12);
+  --color-accent: #7c5ce0;
+  --color-accent-hover: #6746cc;
+  --color-accent-soft: rgba(124, 92, 224, 0.12);
 }
 .theme-cyan {
-  --color-accent: #22d3ee;
-  --color-accent-hover: #67e8f9;
-  --color-accent-soft: rgba(34, 211, 238, 0.12);
+  --color-accent: #0891b2;
+  --color-accent-hover: #0e7490;
+  --color-accent-soft: rgba(8, 145, 178, 0.12);
 }
 
-/* 深色主题 - 加大 accent-soft 透明度 */
-:root.dark .theme-amber { --color-accent-soft: rgba(212, 165, 116, 0.15); }
-:root.dark .theme-emerald { --color-accent-soft: rgba(110, 201, 126, 0.15); }
-:root.dark .theme-ocean { --color-accent-soft: rgba(91, 155, 213, 0.15); }
-:root.dark .theme-rose { --color-accent-soft: rgba(213, 122, 155, 0.15); }
-:root.dark .theme-purple { --color-accent-soft: rgba(167, 139, 250, 0.15); }
-:root.dark .theme-cyan { --color-accent-soft: rgba(34, 211, 238, 0.15); }
+/* 深色主题 - 保持明亮色值并加大 accent-soft 透明度 */
+:root.dark .theme-amber { --color-accent: #d4a574; --color-accent-hover: #e0b585; --color-accent-soft: rgba(212, 165, 116, 0.15); }
+:root.dark .theme-emerald { --color-accent: #6ec97e; --color-accent-hover: #82d892; --color-accent-soft: rgba(110, 201, 126, 0.15); }
+:root.dark .theme-ocean { --color-accent: #5b9bd5; --color-accent-hover: #73b0e0; --color-accent-soft: rgba(91, 155, 213, 0.15); }
+:root.dark .theme-rose { --color-accent: #d57a9b; --color-accent-hover: #e08ead; --color-accent-soft: rgba(213, 122, 155, 0.15); }
+:root.dark .theme-purple { --color-accent: #a78bfa; --color-accent-hover: #c4b5fd; --color-accent-soft: rgba(167, 139, 250, 0.15); }
+:root.dark .theme-cyan { --color-accent: #22d3ee; --color-accent-hover: #67e8f9; --color-accent-soft: rgba(34, 211, 238, 0.15); }
 
 /* ===================== 基础样式 ===================== */
 * {
@@ -134,6 +134,7 @@ html, body, #root {
 
 html {
   font-size: var(--font-size-base);
+  background-color: var(--tavern-bg);
 }
 
 body {
@@ -160,18 +161,26 @@ body {
 
 /* ===================== 滚动条 ===================== */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--tavern-border);
-  border-radius: 4px;
+  background: color-mix(in srgb, var(--tavern-border) 75%, transparent);
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--tavern-text-muted);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* ===================== 通用组件 ===================== */
@@ -215,17 +224,139 @@ body {
     @apply w-full px-3 py-2 rounded-lg bg-tavern-bg-soft border border-tavern-border text-tavern-text text-sm transition-colors;
     @apply focus:outline-none focus:border-tavern-accent focus:bg-tavern-accent-soft;
   }
-  /* select 下拉选项深色模式适配 */
+  /* select 下拉选项明暗主题适配与自定义弹出层样式 */
   select {
+    color-scheme: light;
+  }
+  :root.dark select {
     color-scheme: dark;
   }
   select option {
-    background-color: var(--tavern-bg-soft, #f0eef5);
-    color: var(--tavern-text, #1a1625);
+    background-color: var(--tavern-bg-card);
+    color: var(--tavern-text);
   }
-  .dark select option {
-    background-color: var(--tavern-bg-soft, #221d33);
-    color: var(--tavern-text, #e8e0f0);
+
+  @supports (appearance: base-select) {
+    select,
+    select.appearance-none {
+      appearance: base-select;
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.375rem;
+    }
+
+    select::picker-icon {
+      content: '';
+      width: 0.9em;
+      height: 0.9em;
+      flex-shrink: 0;
+      background-color: var(--tavern-text-muted);
+      -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+      transition: transform var(--motion-fast) var(--motion-ease-out), background-color var(--motion-fast) ease;
+    }
+
+    select:open::picker-icon {
+      transform: rotate(180deg);
+      background-color: var(--color-accent);
+    }
+
+    /* GroupChatInput 等自带自定义 Chevron 图标的 select 隐藏内置箭头，避免重影 */
+    select.appearance-none::picker-icon {
+      display: none;
+    }
+
+    select::picker(select) {
+      appearance: base-select;
+      margin-block: 4px;
+      padding: 4px;
+      min-width: anchor-size(width);
+      max-height: min(300px, 50vh);
+      overflow-y: auto;
+      background-color: var(--tavern-bg-card);
+      color: var(--tavern-text);
+      border: 1px solid var(--tavern-border);
+      border-radius: 0.75rem;
+      box-shadow:
+        0 10px 28px rgba(26, 22, 37, 0.14),
+        0 2px 8px rgba(26, 22, 37, 0.06);
+      scrollbar-width: thin;
+      scrollbar-color: var(--tavern-border) transparent;
+      opacity: 0;
+      transform: translateY(-4px) scale(0.98);
+      transition:
+        opacity var(--motion-base) var(--motion-ease-out),
+        transform var(--motion-base) var(--motion-ease-out),
+        display var(--motion-base) allow-discrete,
+        overlay var(--motion-base) allow-discrete;
+    }
+
+    :root.dark select::picker(select) {
+      box-shadow:
+        0 12px 32px rgba(7, 4, 15, 0.45),
+        0 2px 8px rgba(7, 4, 15, 0.25);
+    }
+
+    select:open::picker(select) {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    @starting-style {
+      select:open::picker(select) {
+        opacity: 0;
+        transform: translateY(-4px) scale(0.98);
+      }
+    }
+
+    select option {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.625rem;
+      padding: 0.375rem 0.625rem;
+      border-radius: 0.5rem;
+      background-color: transparent;
+      color: var(--tavern-text-soft);
+      font-weight: 400;
+      white-space: nowrap;
+      cursor: pointer;
+      transition:
+        background-color var(--motion-fast) ease,
+        color var(--motion-fast) ease;
+    }
+
+    select option:hover,
+    select option:focus-visible {
+      background-color: var(--tavern-bg-hover);
+      color: var(--tavern-text);
+      outline: none;
+    }
+
+    select option:checked {
+      background-color: var(--color-accent-soft);
+      color: var(--color-accent);
+      font-weight: 500;
+    }
+
+    select option:checked:hover,
+    select option:checked:focus-visible {
+      background-color: var(--color-accent-soft);
+      color: var(--color-accent);
+    }
+
+    select option:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    select option::checkmark {
+      order: 1;
+      margin-left: auto;
+      font-size: 0.8em;
+      color: var(--color-accent);
+    }
   }
   .textarea {
     @apply input resize-none;
@@ -287,6 +418,92 @@ body {
   }
   .select {
     @apply input cursor-pointer;
+  }
+
+  /* 统一滑动条（range）轨道与圆点样式 */
+  input[type='range'] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 6px;
+    border-radius: 9999px;
+    background: var(--tavern-bg-hover);
+    cursor: pointer;
+    outline: none;
+  }
+
+  input[type='range']::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 15px;
+    height: 15px;
+    border-radius: 9999px;
+    background: var(--color-accent);
+    border: 2px solid var(--tavern-bg-card);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+    transition: transform var(--motion-fast) ease, background-color var(--motion-fast) ease;
+  }
+
+  input[type='range']:hover::-webkit-slider-thumb,
+  input[type='range']:focus-visible::-webkit-slider-thumb {
+    transform: scale(1.12);
+    background: var(--color-accent-hover);
+  }
+
+  /* 统一复选框（checkbox）圆角与主题勾选样式 */
+  input[type='checkbox'] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    border-radius: 0.3125rem;
+    border: 1.5px solid var(--tavern-border);
+    background-color: var(--tavern-bg-soft);
+    cursor: pointer;
+    transition:
+      background-color var(--motion-fast) ease,
+      border-color var(--motion-fast) ease,
+      box-shadow var(--motion-fast) ease;
+  }
+
+  input[type='checkbox']:hover:not(:disabled) {
+    border-color: var(--color-accent);
+  }
+
+  input[type='checkbox']:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--color-accent-soft);
+    border-color: var(--color-accent);
+  }
+
+  input[type='checkbox']:checked {
+    border-color: var(--color-accent);
+    background-color: var(--color-accent);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5 6.5 11.5 12.5 4.5'/%3E%3C/svg%3E");
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: 0.75rem 0.75rem;
+  }
+
+  input[type='checkbox']:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* 语义状态胶囊（避免 Tailwind /opacity 对十六进制 CSS 变量失效） */
+  .status-pill--success {
+    background-color: color-mix(in srgb, var(--tavern-success) 14%, transparent);
+    color: var(--tavern-success);
+  }
+  .status-pill--warning {
+    background-color: color-mix(in srgb, var(--tavern-warning) 16%, transparent);
+    color: var(--tavern-warning);
+  }
+  .status-pill--danger {
+    background-color: color-mix(in srgb, var(--tavern-danger) 14%, transparent);
+    color: var(--tavern-danger);
   }
 
   .card {
@@ -509,7 +726,10 @@ body {
   .toggle-track,
   .toggle-thumb,
   button[role='switch'],
-  button[role='switch'] > span {
+  button[role='switch'] > span,
+  select::picker(select),
+  select::picker-icon,
+  select option {
     transition-duration: 0.01ms;
   }
 
@@ -731,7 +951,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-left: 10px;
+  padding-left: 14px;
   background: var(--tavern-bg-soft);
   border-bottom: 1px solid var(--tavern-border-soft);
   /* 无边框窗口拖动区；右键/双击行为沿用 Chromium 原生实现 */
@@ -751,12 +971,20 @@ body {
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  width: 21px;
-  height: 21px;
-  border-radius: 6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
   overflow: hidden;
   border: 1px solid rgba(26, 22, 37, 0.1);
   background: #ffffff;
+}
+
+.app-caption__title {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--tavern-text-soft);
+  letter-spacing: 0.02em;
 }
 
 /* 图标直接复用应用窗口图标（src/assets/app-icon.png，取自 png/2048圆角.png），
@@ -976,4 +1204,41 @@ body {
 .quick-settings-panel :is(input[type='number'], input[type='text'], select) {
   min-height: 32px;
 }
+
+/* ===================== 主题切换圆形扩散过渡（View Transition） ===================== */
+/* 在捕获新主题快照与扩散期间禁用子元素 CSS transition（如 transition-colors），
+   确保新快照第一帧即呈现完整的新主题色，避免局部闪烁或颜色滞后。 */
+html.theme-transitioning *,
+html.theme-transitioning *::before,
+html.theme-transitioning *::after {
+  transition: none !important;
+}
+
+/* 保证快速连续点击时过渡层不阻挡指针事件 */
+::view-transition,
+::view-transition-group(root) {
+  animation: none;
+  pointer-events: none;
+}
+
+::view-transition-image-pair(root) {
+  isolation: isolate;
+}
+
+/* 关闭默认交叉淡入淡出与 plus-lighter 混合，避免亮暗切换时混色、重影或闪屏 */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* 旧主题快照在下，新主题快照在上，统一由新主题圆形 clip-path 向外展开 */
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 2147483647;
+}
+
 

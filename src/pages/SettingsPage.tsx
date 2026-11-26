@@ -4,6 +4,7 @@ import { useSettingsStore } from '../store/useSettingsStore'
 import { getDefaultSettings } from '../utils/defaults'
 import { cn } from '../lib/utils'
 import { usePersistentState } from '../lib/usePersistentState'
+import { useSemanticConvergenceNotice } from '../lib/useSemanticConvergenceNotice'
 import { AppearanceSection } from './settings/AppearanceSection'
 import { BehaviorSection } from './settings/BehaviorSection'
 import { GenerationPlanningSection } from './settings/GenerationPlanningSection'
@@ -34,6 +35,7 @@ const SETTINGS_SECTION_STATE_KEY = 'settings-section-open-state-v1'
 
 export function SettingsPage() {
   const { settings, updateSettings, saveStatus, saveError, saveSettings } = useSettingsStore()
+  useSemanticConvergenceNotice()
   const navigate = useNavigate()
   const location = useLocation()
   const [busy, setBusy] = useState<'export' | 'import' | null>(null)
@@ -237,18 +239,18 @@ export function SettingsPage() {
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
       {/* 顶栏 + 分区导航合并为同一排：左侧标题与保存状态，右侧横向分区标签 */}
-      <header className="flex h-14 shrink-0 items-center gap-4 border-b border-tavern-border-soft bg-tavern-bg-soft px-4">
+      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-tavern-border-soft bg-tavern-bg-soft px-4">
         <div className="flex shrink-0 items-center gap-2">
           <SettingsIcon className="w-5 h-5 text-tavern-accent" />
           <h1 className="font-display text-lg font-bold">设置</h1>
           {saveStatus === 'saving' && (
-            <span className="ml-1 inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+            <span className="status-pill--warning ml-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs">
               <Loader2 className="w-3 h-3 animate-spin" />
               保存中...
             </span>
           )}
           {saveStatus === 'saved' && (
-            <span className="ml-1 inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300">
+            <span className="status-pill--success ml-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs">
               <Check className="w-3 h-3" />
               已保存
             </span>
@@ -256,7 +258,7 @@ export function SettingsPage() {
           {saveStatus === 'error' && (
             <>
               <span
-                className="ml-1 inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-tavern-danger/10 text-tavern-danger"
+                className="status-pill--danger ml-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs"
                 title={saveError ?? undefined}
               >
                 保存失败{saveError ? `：${saveError}` : ''}
@@ -273,7 +275,7 @@ export function SettingsPage() {
           )}
         </div>
 
-        <nav aria-label="设置分区" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+        <nav aria-label="设置分区" className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
           {sections.map(s => (
             <button
               key={s.id}
@@ -282,7 +284,7 @@ export function SettingsPage() {
               onClick={() => scrollTo(s.id)}
               aria-current={activeSection === s.id ? 'page' : undefined}
               className={cn(
-                'inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] transition-colors',
+                'inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-[12.5px] whitespace-nowrap transition-colors',
                 activeSection === s.id
                   ? 'bg-tavern-accent-soft text-tavern-accent'
                   : 'text-tavern-text-muted hover:text-tavern-text hover:bg-tavern-bg-hover'
