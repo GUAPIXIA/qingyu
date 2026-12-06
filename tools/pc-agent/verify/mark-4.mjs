@@ -78,38 +78,6 @@ const SPECS = {
     'sessionSync.changed': { k: 'mapped', w: true, d: '通知会话变更（事件入队）', a: ['调用后不报错'], s: '仅广播变更事件，不写业务数据' },
   },
 
-  'bridge.json': {
-    'bridge.status': { k: 'mapped', w: false, d: '读取桥接服务状态', a: ['返回 running/config/bound'] },
-    'bridge.start': { k: 'pending', w: true, d: '启动桥接服务', r: [NETWORK], pr: '会监听网络端口，属环境相关动作；需显式授权' },
-    'bridge.stop': { k: 'pending', w: true, d: '停止桥接服务', r: [NETWORK], pr: '需要桥接服务处于运行状态' },
-    'bridge.setConfig': { k: 'pending', w: true, d: '修改桥接配置', r: [NETWORK], pr: '修改监听地址/端口，属环境相关动作' },
-    'bridge.wipeAll': { k: 'pending', w: true, d: '清空同步数据', r: [NETWORK], pr: '高影响动作（方案 §8），不在隔离会话中执行' },
-  },
-
-  'syncLan.json': {
-    'syncLan.status': { k: 'mapped', w: false, d: '读取局域网认证状态', a: ['返回 phase 字段'] },
-    'syncLan.startAuth': { k: 'pending', w: true, d: '发起局域网配对', r: [NETWORK], pr: '需要真实局域网对端' },
-    'syncLan.submitPeerHello': { k: 'pending', w: true, d: '提交对端握手', r: [NETWORK], pr: '需要真实对端与已发起的认证会话' },
-    'syncLan.confirmPeer': { k: 'pending', w: true, d: '确认对端短码', r: [NETWORK], pr: '需要真实对端与短码' },
-    'syncLan.revoke': { k: 'pending', w: true, d: '撤销配对', r: [NETWORK], pr: '需要存在已确认的配对' },
-  },
-
-  'syncCenter.json': {
-    'syncCenter.status': { k: 'mapped', w: false, d: '读取同步中心状态', a: ['返回 syncReady/heads 等字段'] },
-    'syncCenter.listConflicts': { k: 'mapped', w: false, d: '列出同步冲突', a: ['返回数组'] },
-    'syncCenter.listDevices': { k: 'mapped', w: false, d: '列出已登记设备', a: ['返回数组'] },
-    'syncCenter.tombstoneDryRun': { k: 'mapped', w: false, d: '墓碑清理预演（只读）', a: ['返回可清理数量与阻塞原因'] },
-    'syncCenter.runUpgradePrecheck': { k: 'mapped', w: false, d: '升级前预检', a: ['返回预检报告'] },
-    'syncCenter.lanEndpoint': { k: 'mapped', w: false, d: '读取局域网端点信息', a: ['返回 host/port/fingerprint'] },
-    'syncCenter.markFullRescan': { k: 'pending', w: true, d: '标记需要全量重扫', r: [NETWORK], pr: '会改变同步域状态，属高影响动作' },
-    'syncCenter.buildFirstSyncPlan': { k: 'pending', w: true, d: '生成首次同步计划', r: [NETWORK], pr: '需要真实对端数据集' },
-    'syncCenter.startLanAuth': { k: 'pending', w: true, d: '发起局域网认证', r: [NETWORK], pr: '需要真实局域网对端' },
-    'syncCenter.confirmPeer': { k: 'pending', w: true, d: '确认对端短码', r: [NETWORK], pr: '需要真实对端与短码' },
-    'syncCenter.revokeLanAuth': { k: 'pending', w: true, d: '撤销局域网认证', r: [NETWORK], pr: '需要存在已确认的认证' },
-    'syncCenter.resolveConflict': { k: 'pending', w: true, d: '解决同步冲突', r: [NETWORK], pr: '需要真实冲突数据；属高影响动作' },
-    'syncCenter.retireDevice': { k: 'pending', w: true, d: '注销设备', r: [NETWORK], pr: '需要已登记设备' },
-  },
-
   'mcp.json': {
     'mcp.listServers': { k: 'mapped', w: false, d: '列出 MCP 服务器配置', a: ['返回数组'] },
     'mcp.listServerStatuses': { k: 'mapped', w: false, d: '列出 MCP 服务器状态', a: ['返回数组'] },

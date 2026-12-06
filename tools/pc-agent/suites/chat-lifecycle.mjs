@@ -144,6 +144,26 @@ export const chatLifecycleSuite = {
       return shot.path
     })
 
+    await recorder.step('UI：通用输入能力（填充/读回/键盘清空）', async () => {
+      // 聊天输入框 placeholder 随连接状态变化：未配置 API 时是配置提示，已配置时是发送提示。
+      // 依次尝试两种，兼容有/无凭据的隔离档案；只填充与清空，不按 Enter（避免触发依赖模型的生成）。
+      const marker = `QA-input-${stamp}`
+      const candidates = ['输入消息，Enter 发送，Shift+Enter 换行', '请先在「模型 → 对话 API」配置 API 连接...']
+      let used = null
+      for (const placeholder of candidates) {
+        const outcome = await request('invoke', { action: 'ui.fillByPlaceholder', args: [placeholder, marker] })
+        if (outcome.status === 'succeeded') { used = placeholder; break }
+      }
+      recorder.expect(used, '两种 placeholder 均未匹配到聊天输入框')
+      const read = await invoke('ui.readInputValue', [used])
+      recorder.expect(String(read) === marker, `读回值=${String(read).slice(0, 40)}，期望=${marker}`)
+      await invoke('ui.pressKey', ['Control+a'])
+      await invoke('ui.pressKey', ['Delete'])
+      const cleared = await invoke('ui.readInputValue', [used])
+      recorder.expect(String(cleared) === '', `清空后值=${String(cleared).slice(0, 40)}`)
+      return '填充/读回/全选删除全通过（未发送）'
+    })
+
     await recorder.step('失败路径：改名不存在的会话不产生副作用', async () => {
       // 产品实测：对不存在的 sessionId 调用 renameSession 不报错（见阶段 3A 报告“产品发现”）。
       // 这里断言的是“不产生副作用”，不把静默成功当作功能正确。

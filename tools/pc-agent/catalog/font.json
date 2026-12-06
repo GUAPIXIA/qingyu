@@ -72,7 +72,7 @@
       "waitFor": null,
       "assertions": [],
       "evidence": [],
-      "pendingReason": "依赖 selectFont 返回的路径"
+      "pendingReason": "产品 N12 安全白名单：font:save 仅接受 font:select 对话框登记过的路径（validatedPaths），显式路径不可绕过；需原生对话框（与 file.selectImage 同策略，故意不提供路径参数）"
     },
     {
       "id": "font.listFonts",

@@ -124,6 +124,8 @@ piolium/
 spatial-board/smoke-*.png
 # 与 .poc-tmp/ / .qa/ 同类的本地 QA 草稿目录（原先漏了忽略，2.6 MB 未跟踪）
 .qa-poc/
+# 下线服务的服务器归档（bilibili-hub 等，含大文件与历史数据，不入库）
+_archive/
 
 # === 工作区整理（2026-09-22） ===
 # Python 一次性脚本的字节码缓存（如曾散落的 draft_patch.py）

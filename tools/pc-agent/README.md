@@ -104,9 +104,12 @@ node tools/pc-agent/catalog.generate.mjs --prune   # 删除契约中已消失的
 
 ```powershell
 node tools/pc-agent/verify/matrix.mjs      # 全部旅程各跑 CLI 与 MCP 两遍，逐条对照
+node tools/pc-agent/verify/matrix.mjs --only=chat.basic,system.lifecycle   # 只跑指定旅程（逗号分隔）
 ```
 
 分别在 CLI 与 MCP 两个真实入口各起一个隔离会话，把全部旅程各跑一遍，输出逐旅程对照表（`output/pc-agent/matrix-<时间戳>/report.md`），用于回答“同一套旅程在两个入口是否都能跑通且结论一致”。
+
+`--only` 用于在没有外部凭据/服务的机器上跑**本地可验证子集**（如排除 `llm.lifecycle`、`comfyui.lifecycle`）；默认仍是全量。会话写授权清单已覆盖全部旅程用到的写模块（含 `chatTask`/`announcement`/`imageGen`/`font`）。
 
 ### 2.6 测试旅程一览
 
@@ -117,22 +120,26 @@ node tools/pc-agent/cli.mjs suite run --session <id> --suite <id>
 | suite | 覆盖 |
 |---|---|
 | `chat.basic` | 单聊纵切闭环（阶段 1 退出条件） |
-| `chat.lifecycle` | 单聊完整旅程（含 UI 标题核对、失败路径、重启） |
-| `character.lifecycle` | 角色 CRUD/绑定/失败路径/重启 |
+| `chat.lifecycle` | 单聊完整旅程（含 UI 标题核对、**通用输入能力：填充/读回/键盘清空**、失败路径、重启） |
+| `character.lifecycle` | 角色 CRUD/绑定/失败路径/**幂等取消批量导入**/重启 |
 | `settings.lifecycle` | 设置读写、凭据脱敏、本地 token 与诊断 |
 | `group.lifecycle` | 群聊/会话/消息归属/记忆/导出 + UI 核对 |
-| `lorebook.lifecycle` | 世界书 CRUD、revision CAS、映射模板 |
+| `lorebook.lifecycle` | 世界书 CRUD、revision CAS、映射模板、**映射导入全链路（免对话框）** |
 | `preset.lifecycle` | 预设（内置副本语义）与人设 CRUD |
 | `usage.lifecycle` | 用量记录/过滤/聚合/汇总/清空/持久化 |
 | `log.lifecycle` | 日志写入/读回/持久化 |
-| `system.lifecycle` | 本地状态读取 + 无环境时准确阻塞（`needs_interaction` / `blocked`） |
+| `system.lifecycle` | 本地状态读取 + **本地能力真实执行（公告地址写读回/工作流本地分析/窗口控制桥/UI 路由）** + 无环境时准确阻塞（`needs_interaction` / `blocked`）+ **同步面 product-impl 准确阻塞** |
 | `regex.lifecycle` | 正则规则 CRUD、启停与作用域、重启 |
 | `quickreply.lifecycle` | 快捷回复整体读写、按角色隔离、清空、重启 |
 | `spatial.lifecycle` | 画板世界绑定、编辑批次 CAS/幂等、上下文归属、**iframe 加载与重启重建** |
 | `embedding.lifecycle` | **真实本地向量模型**：推理、异步索引、语义检索与**取消索引** |
 | `env.probe` | 外部依赖能力探测（LLM/生图/MCP/桥接/同步对端/外网），输出“能做什么、缺什么” |
+| `llm.lifecycle` | **真实 LLM**（需隔离档案已配置连接档案与凭据，见 §8.3）：生成终态、消息归属、用量、取消 |
+| `comfyui.lifecycle` | **真实生图**（需 ComfyUI 服务与生图模型配置）：连通性、工作流、出图与产物核对 |
+| `tts.lifecycle` | **真实 TTS**（edge provider 无需密钥）：合成音频、状态机、音色列表 |
+| `io.lifecycle` | **免对话框导出/导入往返**（角色卡 JSON/PNG、世界书、预设、快捷回复、备份 zip）+ 不传路径守卫 |
 
-无环境时的返回约定（方案 §6.3）：`requires` 含 `native-dialog` → `needs_interaction`（CLI 退出码 **4**）；模型/网络等 → `blocked`（退出码 **3**）并给出环境原因。二者都不实际调用产品接口。
+无环境时的返回约定（方案 §6.3）：`requires` 含 `native-dialog` → `needs_interaction`（CLI 退出码 **4**）；模型/网络等 → `blocked`（退出码 **3**）并给出环境原因。二者都不实际调用产品接口。`requires` 含 `product-impl` 表示**产品运行时未暴露该接口**（如 PC 侧同步面），同样准确阻塞，处置方向是产品补实现而不是工具绕过。
 
 ### 2.7 阶段 0 探针（需真实启动 Electron，不进 CI）
 
@@ -141,14 +148,14 @@ pnpm pc-agent:probe:source      # 源码模式：两种隔离方式驱动现有�
 pnpm pc-agent:probe:packaged    # 打包/安装版：--user-data-dir + CDP 连接
 ```
 
-工具自测随 `pnpm test` 运行（`tools/pc-agent/tests/`，71 条用例，含 MCP stdio 握手，不启动 Electron、不调用模型）。
+工具自测随 `pnpm test` 运行（`tools/pc-agent/tests/`，77 条用例，含 MCP stdio 握手，不启动 Electron、不调用模型）。
 
 ## 3. 目录与状态口径
 
 | 文件 | 作用 |
 |---|---|
 | `catalog/<模块>.json` | 一个 `window.api` 命名空间一个文件，含该模块全部契约成员的登记 |
-| `catalog/_tools.json` | **工具来源动作**（`origin: tool`）：不对应 `window.api`，由适配器执行，当前为 UI 层操作 |
+| `catalog/_tools.json` | **工具来源动作**（`origin: tool`，19 个）：不对应 `window.api`，由适配器执行——`ui`（15 个声明式界面步骤，含通用输入/按键/路由）与 `window`（4 个契约外窗口控制桥动作） |
 | `catalog.exclusions.json` | **豁免清单**：明确不属于动作面的成员（事件订阅、凭据接口）及其原因 |
 | `docs/pc-agent/能力矩阵.md` | 由目录渲染，**请勿手改**；门禁会校验它与目录一致 |
 
@@ -165,7 +172,7 @@ pnpm pc-agent:probe:packaged    # 打包/安装版：--user-data-dir + CDP 连�
 | `origin` | `contract`（映射 `window.api`）或 `tool`（工具自定义，需 `adapter`） |
 | `layer` | 执行层级：`ipc` 走正式 preload；`ui` 操作真实界面控件。两者结论不可互相替代 |
 | `write` | 写动作，需要会话 `--allow-write <模块>` 授权 |
-| `requires` | 环境要求：`model` / `network` / `native-dialog` |
+| `requires` | 环境要求：`model` / `network` / `native-dialog` / `external-tool` / `credential-write` / `product-impl`（产品运行时未暴露） |
 | `redactKeys` | 返回前从结果中剔除的敏感键（如 `settings.get` 的 `apiKey`），剔除记录写入证据 |
 
 **豁免不是默认值**：新增豁免必须写清原因；门禁会拒绝没有原因、或指向已不存在成员的豁免。
@@ -233,6 +240,8 @@ node tools/pc-agent/cli.mjs session close --session $sid
 4. **窗口识别**：dev 模式额外有 `devtools://` 窗口（无 `window.api`）；按 URL + `window.api` 可用性判定，不依赖窗口顺序。
 5. **契约陈旧要单独检**：实测 `release-v2` 打包产物缺少 `spatial` 命名空间，若只启动不比对，会把旧版本行为当成当前版本结果。
 6. **“空档案”不等于全空**：新隔离档案自带种子角色「艾莉娅」与 10 个内置预设（`data/presets` 为 0 文件），断言基线不能假设全空。
+7. **同步面已随安卓解绑移除**：`bridge`/`syncLan`/`syncCenter` 三个命名空间原只存在于跨端契约（保留给安卓端），PC 的 preload 与主进程从未实现。2026-11-22 起契约与动作目录已整体删除这三者（shared 侧 `sync-core`/`sync-crypto`/`syncBaseline` 死库一并清理），PC 不再有同步面动作，`system.lifecycle` 的同步面阻塞断言已撤。
+8. **路径白名单闸门不可绕过**：`font.saveFont` 受产品 N12 限制（仅接受 `font.selectFont` 对话框登记过的路径），`imageGen.importLocalComfyWorkflow` 的显式路径仅接受已检测到的 ComfyUI Desktop 工作流（`isKnownWorkflowPath`）。二者保持 `pending`，不得用任意路径“提升”。
 
 ## 7. 安全与数据边界
 
@@ -331,18 +340,21 @@ node tools/pc-agent/verify/real-model-run.mjs `
 |---|---|
 | 平台 | Windows（首版） |
 | profile | `source-isolated`（源码 + Vite + 隔离 userData）、`packaged-isolated`（打包产物 + `--user-data-dir` + CDP） |
-| 层级 | `ipc`（正式 preload 调用）、`ui`（真实界面控件，含 iframe） |
-| 动作 | 254 个契约成员全部有归属：`mapped` 已登记并验证、`pending` 已登记并写明所需环境、`exempt` 显式豁免 |
+| 层级 | `ipc`（正式 preload 调用，含契约外窗口控制桥）、`ui`（真实界面控件，含 iframe、通用输入/按键） |
+| 动作 | 256 个契约成员全部有归属：`mapped` 已登记并验证、`pending` 已登记并写明所需环境（含 `product-impl`）、`excluded` 显式豁免；另有 19 个工具来源动作 |
 | 无环境时 | `needs_interaction`（退出码 4）或 `blocked`（退出码 3），均带原因且不实际调用产品接口 |
 
 ### 9.3 已知限制
 
-- **LLM 生成/事件/取消**未验证：本机无可用 LLM（无 Ollama/ComfyUI，隔离档案无外部 provider 凭据）。`awaitTask` 与取消动作已就绪，接上 provider 即可跑。
+- **LLM 生成/事件/取消**依赖隔离档案的连接档案与凭据（§8.3 流程写入后可跑 `llm.lifecycle`）；无凭据时相关动作准确阻塞。`awaitTask` 与取消动作已就绪。
+- **窗口控制**：`window.minimize/toggleMaximize/isMaximized/state` 经契约外 preload 桥 `window.qingyuWindowControls` 执行（`window` 适配器）；`close` 故意不登记（窗口销毁归会话生命周期）。
+- **通用 UI 输入**：`ui.fillByPlaceholder`/`ui.readInputValue`/`ui.pressKey`/`ui.gotoRoute` 已登记并验证，可驱动聊天输入框、斜杠命令等渲染层编排流程；但**真实生成仍需模型环境**，群聊发言轮次（渲染层调 `ai.chat`）的端到端验证不在本地子集内。
+- **画布直接操纵**（拖拽/缩放/框选）无对应声明式步骤；画板数据面走 `spatial.applyEditorBatch`（mapped）。
 - **原生对话框**不代为完成（后端实测不可靠），返回 `needs_interaction`。
 - **单写者队列**意味着 `observe` 也会排在被执行的写动作之后；观察长任务进度要用控制类动作或固定延迟（见 `embedding.lifecycle` 的取消步骤注释）。
 - **真实生图（ComfyUI）与真实 LLM（小米 MiMo）已验证通过**（见 §8.3）；**真实 TTS 已验证**（edge provider 返回真实 mp3）。
 - **小米 MiMo TTS 产品当前不兼容**：产品 openai 兼容路径走 `/audio/speech`，小米走 `/chat/completions` + `audio` 字段（实测 404）。要在轻语里用小米 TTS 需产品侧增加适配器，接口对照见 [阶段 5 报告](../../docs/报告/PC端外部Agent工具阶段5实施报告-2026-10-03.md) §10.2。
-- 同步对端设备需要对应环境，当前准确阻塞并登记原因。
+- **同步面（bridge/syncLan/syncCenter）已随安卓解绑从契约与目录移除**（2026-11-22）：PC 不再有同步面动作，原 `pending(product-impl)` 阻塞断言已撤（见 §6.3 第 7 条）。
 - **产品内 MCP 外部服务**：已用真实 uTools MCP 网关实测——服务侧可用（initialize/tools/list/tools/call 全通，需 x-mcp-key），但**产品当前连不上**：	ransport 只有 stdio/sse、sse 未实现（实测报错）、且无 headers 字段。详见 [阶段 5 报告](../../docs/报告/PC端外部Agent工具阶段5实施报告-2026-10-03.md) §13。
 - **免对话框导出/导入**：15 个动作已支持显式路径（见 §6 与 [阶段 5 报告](../../docs/报告/PC端外部Agent工具阶段5实施报告-2026-10-03.md) §12）；io.lifecycle 覆盖真实往返。
 

@@ -16,15 +16,26 @@ const CLI = resolve(HERE, '..', 'cli.mjs')
 const MCP = resolve(HERE, '..', 'mcp-server.mjs')
 
 /** 全部旅程所需的写权限（会话级白名单） */
-const WRITE_MODULES = ['character', 'chat', 'group', 'lorebook', 'preset', 'persona', 'settings', 'usage', 'log', 'regex', 'quickReply', 'spatial', 'localModel', 'embedding']
+const WRITE_MODULES = ['character', 'chat', 'chatTask', 'group', 'lorebook', 'preset', 'persona', 'settings', 'usage', 'log', 'regex', 'quickReply', 'spatial', 'localModel', 'embedding', 'announcement', 'imageGen', 'font']
 
 async function main() {
+// --only=suite1,suite2：只跑指定旅程（用于无外部凭据/服务的机器跑本地可验证子集；默认全量）
+const onlyArg = process.argv.find((arg) => arg.startsWith('--only='))
+const only = onlyArg ? onlyArg.slice('--only='.length).split(',').map((item) => item.trim()).filter(Boolean) : null
+if (only) {
+  const unknown = only.filter((id) => !listSuites().includes(id))
+  if (unknown.length) {
+    console.error(`[双入口全量矩阵] 未知旅程：${unknown.join(', ')}；可用：${listSuites().join(', ')}`)
+    process.exit(2)
+  }
+}
+const suitesToRun = only ? listSuites().filter((id) => only.includes(id)) : listSuites()
 const runDir = createRunDir(OUTPUT_ROOT, 'matrix')
 const result = {
   verification: 'dual-entry-full-matrix',
   startedAt: new Date().toISOString(),
   runDir,
-  suites: listSuites(),
+  suites: suitesToRun,
   passes: {},
   errors: [],
 }
@@ -140,7 +151,7 @@ async function recycleHost() {
 async function runPassViaCli() {
   const suites = {}
   const sessions = []
-  for (const [index, group] of chunk(listSuites(), CHUNK_SIZE).entries()) {
+  for (const [index, group] of chunk(suitesToRun, CHUNK_SIZE).entries()) {
     await recycleHost()
     const started = await runCli(['session', 'start', '--profile', 'source-isolated',
       ...WRITE_MODULES.flatMap((module) => ['--allow-write', module]), '--label', `matrix-cli-${index + 1}`, '--json'])
@@ -171,7 +182,7 @@ async function runPassViaMcp() {
   try {
     const suites = {}
     const sessions = []
-    for (const [index, group] of chunk(listSuites(), CHUNK_SIZE).entries()) {
+    for (const [index, group] of chunk(suitesToRun, CHUNK_SIZE).entries()) {
       await recycleHost()
       const started = await mcp.callTool('qingyu_session', {
         action: 'start',
@@ -203,7 +214,7 @@ async function runPassViaMcp() {
 
 try {
   console.log(`[双入口全量矩阵] run 目录：${runDir}`)
-  console.log(`[双入口全量矩阵] 旅程 ${result.suites.length} 条`)
+  console.log(`[双入口全量矩阵] 旅程 ${result.suites.length} 条${only ? `（--only 过滤：${only.join(', ')}）` : ''}`)
   console.log('--- CLI 入口 ---')
   result.passes.cli = await runPassViaCli()
   console.log('--- MCP 入口 ---')

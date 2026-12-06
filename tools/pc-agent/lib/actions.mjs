@@ -3,6 +3,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { CATALOG_DIR } from '../platform.mjs'
+import { WINDOW_METHODS } from './catalog-model.mjs'
 
 export const OPTIONAL_PARAM = Symbol('optional')
 
@@ -67,10 +68,48 @@ export function checkPermission(action, allowedWriteModules) {
 /**
  * 在真实页面里执行动作。
  * - contract 来源：按 apiPath 取到 window.api 上的方法并调用（参数作为结构化值传入，不拼接脚本文本）；
- * - tool 来源：交给对应适配器（当前为 UI 声明式步骤）。
+ * - tool 来源：交给对应适配器（ui = 声明式界面步骤；window = 契约外窗口控制桥）。
  */
 export async function dispatchAction(page, action, args) {
   if (action.origin === 'tool') {
+    if (action.adapter === 'window') {
+      // 窗口控制桥刻意独立于 window.api（见 electron/ipc/windowControls.ts 注释），
+      // 因此不走 apiPath 解析，而是按白名单方法直接调用；close 不开放（窗口销毁归会话生命周期）。
+      const method = action.window?.method
+      if (!WINDOW_METHODS.includes(method)) {
+        const error = new Error(`窗口控制方法不在白名单：${method}（${action.id}）`)
+        error.code = 'ADAPTER_UNKNOWN'
+        throw error
+      }
+      const raw = await page.evaluate(async ({ method: bridgeMethod, args: callArgs }) => {
+        const bridge = window.qingyuWindowControls
+        if (!bridge) return { __dispatchError: '窗口控制桥不存在：window.qingyuWindowControls' }
+        try {
+          if (bridgeMethod === 'state') {
+            // 组合读：最大化状态 + 页面可见性 + 窗口屏幕位置。
+            // Windows 上 Electron 最小化不改变 visibilityState（原生遮挡计算默认关闭），
+            // 但 OS 会把最小化窗口移到 (-32000,-32000)，screenX/screenY 如实反映，据此判定最小化。
+            return { __value: { isMaximized: await bridge.isMaximized(), visibilityState: document.visibilityState, screenX: window.screenX, screenY: window.screenY } }
+          }
+          const fn = bridge[bridgeMethod]
+          if (typeof fn !== 'function') return { __dispatchError: `窗口控制方法不存在：${bridgeMethod}` }
+          const value = await fn.apply(bridge, callArgs)
+          return { __value: value === undefined ? null : value }
+        } catch (error) {
+          return { __callError: String(error?.message ?? error) }
+        }
+      }, { method, args })
+      if (method === 'state' && raw && raw.__value) {
+        // 由屏幕位置推导 OS 级窗口状态：最小化窗口被 Windows 移到 (-32000,-32000)。
+        // （页面级 CDP 会话没有 Browser 域，读不到窗口边界；Page Visibility API 在
+        // Electron Windows 最小化时不变，故都不用。）
+        const value = raw.__value
+        const offscreen = typeof value.screenX === 'number' && typeof value.screenY === 'number'
+          && (value.screenX <= -32000 || value.screenY <= -32000)
+        value.windowState = offscreen ? 'minimized' : (value.isMaximized ? 'maximized' : 'normal')
+      }
+      return raw
+    }
     const { runUiAction } = await import('./ui-adapter.mjs')
     if (action.adapter !== 'ui') {
       const error = new Error(`未知工具动作适配器：${action.adapter}（${action.id}）`)

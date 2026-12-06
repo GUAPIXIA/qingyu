@@ -2,7 +2,7 @@
  * G2 主对话观测采集（真实 API 调用 → generation-observations.jsonl）。
  *
  * 不同 evaluate-generation：本脚本按生产口径写观测（source=single、无 taskType），
- * 供 g2-progress 统计 500 次有效生成。评测器产物不计入 G2。
+ * 供 G2 取证统计 500 次有效生成。评测器产物不计入 G2。
  *
  * 用法（密钥只经 --key-file，不进 argv/env 明文）：
  *   npx tsx scripts/g2-collect.ts \

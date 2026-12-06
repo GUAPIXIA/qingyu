@@ -146,14 +146,14 @@
       "waitFor": null,
       "assertions": [],
       "evidence": [],
-      "pendingReason": "需要系统原生文件选择对话框（工具不代为完成）"
+      "pendingReason": "显式路径仅接受已检测到的 ComfyUI Desktop 工作流（isKnownWorkflowPath 白名单）；无路径时弹原生对话框。需本机 ComfyUI Desktop 已检测到工作流才能免对话框验证"
     },
     {
       "id": "imageGen.analyzeComfyWorkflow",
       "apiPath": "window.api.imageGen.analyzeComfyWorkflow",
       "origin": "contract",
       "kind": "method",
-      "status": "pending",
+      "status": "mapped",
       "signature": "analyzeComfyWorkflow(workflow: string, objectInfo?: Record<string, unknown>): Promise<ComfyWorkflowAnalysisResult>",
       "params": [
         {
@@ -170,12 +170,10 @@
         }
       ],
       "returns": "Promise<ComfyWorkflowAnalysisResult>",
-      "description": "分析 ComfyUI 工作流",
+      "description": "分析 ComfyUI 工作流（纯本地计算：JSON 解析 + 规范化 + 分类，objectInfo 可选，不发起网络请求）",
       "layer": "ipc",
       "write": false,
-      "requires": [
-        "network"
-      ],
+      "requires": [],
       "redactKeys": [],
       "awaitTask": null,
       "control": false,
@@ -186,9 +184,11 @@
       "sideEffect": "无",
       "cancelable": false,
       "waitFor": null,
-      "assertions": [],
+      "assertions": [
+        "返回 success=true 与 analysis（kind/outputBindings）"
+      ],
       "evidence": [],
-      "pendingReason": "需要用户提供自定义工作流 JSON；本轮未覆盖"
+      "pendingReason": null
     },
     {
       "id": "imageGen.fetchObjectInfo",

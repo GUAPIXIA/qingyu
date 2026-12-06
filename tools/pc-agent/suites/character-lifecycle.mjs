@@ -1,5 +1,5 @@
-// 3A · 角色模块完整旅程：新建 → 读回 → 改名 → 绑定世界书 → 失败路径 → 删除 → 重启读回
-// 导出（exportJson/exportPng）与导入需要原生对话框，按 pending 记录原因，不冒充通过。
+// 3A · 角色模块完整旅程：新建 → 读回 → 改名 → 绑定世界书 → 失败路径 → 幂等取消 → 删除 → 重启读回
+// 导出/导入的文件链路由 io.lifecycle 以显式路径真实验证（免对话框）；不冒充通过。
 import { createInvoker, createRecorder, finishSuite } from './index.mjs'
 
 export const characterLifecycleSuite = {
@@ -75,8 +75,16 @@ export const characterLifecycleSuite = {
       return `${outcome.status} / ${outcome.error?.code ?? '-'}`
     })
 
-    recorder.skip('导出角色卡（JSON/PNG/封面）', '需要系统原生保存对话框；character.exportJson/exportPng/exportCover 登记为 pending（方案 §6.3）')
-    recorder.skip('导入角色卡（PNG/JSON/批量）', '需要原生文件选择对话框；character.import* 登记为 pending')
+    await recorder.step('取消批量导入（幂等空操作，无进行中批次）', async () => {
+      // UEX-P2-04：产品语义为幂等取消；无进行中批次时应安全返回且不产生副作用
+      const before = await invoke('character.list', [], { purpose: 'observe' })
+      await invoke('character.importBatchCancel', [])
+      const after = await invoke('character.list', [], { purpose: 'observe' })
+      recorder.expect(JSON.stringify(before) === JSON.stringify(after), '取消操作改变了角色列表')
+      return '幂等空操作 · 无副作用'
+    })
+
+    // 角色卡导出/导入的文件链路（显式路径、免对话框）由 io.lifecycle 真实验证；本旅程聚焦 CRUD 与绑定。
 
     await recorder.step('重启后界面能看到该角色（IPC 写入落盘 + 界面渲染）', async () => {
       // 渲染层 store 在应用启动时加载；外部 IPC 写入不会自动同步到已加载的界面，

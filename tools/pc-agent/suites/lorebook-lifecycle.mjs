@@ -1,5 +1,7 @@
-// 3B · 世界书模块完整旅程：CRUD + revision CAS + 健康检查 + 映射模板 + 失败路径 + 重启
-// 导入导出需要原生对话框，按 pending 如实跳过。
+// 3B · 世界书模块完整旅程：CRUD + revision CAS + 健康检查 + 映射模板 + 映射导入全链路 + 失败路径 + 重启
+// 导出/导入的文件链路由 io.lifecycle 以显式路径真实验证；这里验证映射导入（openMappingSource → importWithTemplate）。
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { createInvoker, createRecorder, finishSuite } from './index.mjs'
 
 export const lorebookLifecycleSuite = {
@@ -96,7 +98,33 @@ export const lorebookLifecycleSuite = {
       return `${templates.length} → ${after.length}`
     })
 
-    recorder.skip('导入/导出世界书（含格式检测与映射向导）', '需要原生文件选择/保存对话框；lorebook.importJsonDetailed/openMappingSource/importWithTemplate/exportJson 登记为 pending')
+    await recorder.step('映射导入全链路（免对话框：openMappingSource → importWithTemplate）', async () => {
+      const evidence = await request('evidence')
+      const dir = resolve(evidence.runDir, 'exports')
+      mkdirSync(dir, { recursive: true })
+      const sourcePath = resolve(dir, `mapping-source-${stamp}.json`)
+      const marker = `QA映射导入${stamp}`
+      writeFileSync(sourcePath, JSON.stringify({
+        entries: [{ keywords: ['QA映射关键词'], content: `${marker}：通过映射模板导入的内容。` }],
+      }), 'utf8')
+      const source = await invoke('lorebook.openMappingSource', [sourcePath])
+      recorder.expect(source?.sourceId, `openMappingSource 未返回 sourceId：${JSON.stringify(source)?.slice(0, 120)}`)
+      const now = Date.now()
+      // 优先用产品猜测的模板；猜测失败时用与源文件形状一致的显式模板
+      const template = source.guessedTemplate ?? {
+        id: `qa-map-${stamp}`, name: 'QA映射模板', createdAt: now, updatedAt: now,
+        entriesPath: 'entries', fields: { keys: 'keywords', content: 'content' },
+      }
+      const result = await invoke('lorebook.importWithTemplate', [source.sourceId, template])
+      const imported = result?.lorebook
+      recorder.expect(imported?.id, `importWithTemplate 未返回 lorebook：${JSON.stringify(result)?.slice(0, 160)}`)
+      recorder.expect(Array.isArray(imported.entries) && imported.entries.length >= 1, `导入条目数=${imported.entries?.length}`)
+      recorder.expect(imported.entries.some((item) => String(item.content ?? '').includes(marker)), '导入条目不含源内容')
+      const list = await invoke('lorebook.list', [], { purpose: 'observe' })
+      recorder.expect(list.some((item) => item.id === imported.id), '列表中找不到导入的世界书')
+      await invoke('lorebook.delete', [imported.id])
+      return `sourceId=${source.sourceId} → 导入 ${imported.entries.length} 条（模板=${template.entriesPath}/${template.fields.keys}）`
+    })
 
     await recorder.step('断言（世界书名与条目数）', async () => {
       const result = await request('assert', {

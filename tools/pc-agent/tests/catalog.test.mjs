@@ -61,8 +61,8 @@ function emptyExclusions() {
 describe('契约解析', () => {
   it('解析出全部命名空间与成员，且无未解析接口', () => {
     const summary = contractSummary(contract)
-    expect(summary.namespaces).toBe(28)
-    expect(summary.members).toBe(256)
+    expect(summary.namespaces).toBe(25)
+    expect(summary.members).toBe(233)
     expect(summary.unresolved).toEqual([])
     expect(summary.contractHash).toMatch(/^[0-9a-f]{16}$/)
   })

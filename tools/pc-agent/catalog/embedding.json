@@ -161,7 +161,7 @@
       "origin": "contract",
       "kind": "method",
       "status": "mapped",
-      "signature": "indexStatus(lorebookIds: string[], config?: EmbeddingEndpointConfig): Promise<Record<string, { indexed: number; model: string; updatedAt: number; stale: number }>>",
+      "signature": "indexStatus(lorebookIds: string[], config?: EmbeddingEndpointConfig): Promise<Record<string, { indexed: number; model: string; updatedAt: number; stale: number; upgradeRequired?: boolean }>>",
       "params": [
         {
           "name": "lorebookIds",
@@ -176,7 +176,7 @@
           "rest": false
         }
       ],
-      "returns": "Promise<Record<string, { indexed: number; model: string; updatedAt: number; stale: number }>>",
+      "returns": "Promise<Record<string, { indexed: number; model: string; updatedAt: number; stale: number; upgradeRequired?: boolean }>>",
       "description": "读取索引状态",
       "layer": "ipc",
       "write": false,
@@ -239,11 +239,11 @@
       "origin": "contract",
       "kind": "method",
       "status": "mapped",
-      "signature": "semanticSearch(payload: { scanText: string lorebookIds: string[] config: EmbeddingEndpointConfig threshold?: number maxResults?: number }): Promise<SemanticHit[]>",
+      "signature": "semanticSearch(payload: { scanText: string lorebookIds: string[] config: EmbeddingEndpointConfig threshold?: number maxResults?: number secondaryQuery?: string }): Promise<SemanticHit[]>",
       "params": [
         {
           "name": "payload",
-          "type": "{ scanText: string lorebookIds: string[] config: EmbeddingEndpointConfig threshold?: number maxResults?: number }",
+          "type": "{ scanText: string lorebookIds: string[] config: EmbeddingEndpointConfig threshold?: number maxResults?: number secondaryQuery?: string }",
           "required": true,
           "rest": false
         }

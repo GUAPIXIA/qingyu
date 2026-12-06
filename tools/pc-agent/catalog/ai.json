@@ -129,7 +129,7 @@
       "origin": "contract",
       "kind": "method",
       "status": "pending",
-      "signature": "listModels(provider: ProviderType, baseUrl: string, apiKey: string): Promise<{ success: boolean; models?: string[]; error?: string }>",
+      "signature": "listModels(provider: ProviderType, baseUrl: string, apiKey: string, proxyUrl?: string): Promise<{ success: boolean; models?: string[]; error?: string }>",
       "params": [
         {
           "name": "provider",
@@ -147,6 +147,12 @@
           "name": "apiKey",
           "type": "string",
           "required": true,
+          "rest": false
+        },
+        {
+          "name": "proxyUrl",
+          "type": "string",
+          "required": false,
           "rest": false
         }
       ],

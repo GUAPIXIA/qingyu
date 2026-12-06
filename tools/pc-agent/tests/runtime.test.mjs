@@ -5,6 +5,7 @@ import { checkPermission, dispatchAction, loadActions, unwrapDispatch, validateA
 import { compare, resolvePath, runAssertionSpec, summarizeAssertions } from '../lib/assertions.mjs'
 import { createLineDecoder, encodeMessage, pipePathFor } from '../lib/protocol.mjs'
 import { buildIdentity, sanitizedEnv } from '../platform.mjs'
+import { validateUiSpec } from '../lib/ui-adapter.mjs'
 import { listSuites, loadSuite } from '../suites/index.mjs'
 
 const actions = loadActions()
@@ -125,18 +126,41 @@ describe('动作目录运行期视图', () => {
     }
   })
 
-  it('UI 工具动作带适配器声明且不是写动作', () => {
-    const uiActions = [...actions.executable.values()].filter((action) => action.origin === 'tool')
-    expect(uiActions.length).toBe(11)
-    for (const action of uiActions) {
-      expect(action.adapter).toBe('ui')
-      expect(action.layer).toBe('ui')
+  it('工具动作带适配器声明且不是写动作（ui 界面步骤 / window 窗口控制桥）', () => {
+    const toolActions = [...actions.executable.values()].filter((action) => action.origin === 'tool')
+    // 11 个原有 UI 动作 + 4 个通用 UI 输入/路由动作 + 4 个窗口控制动作
+    expect(toolActions.length).toBe(19)
+    for (const action of toolActions) {
+      expect(['ui', 'window']).toContain(action.adapter)
       expect(action.write).toBe(false)
-      expect(action.ui).toBeTruthy()
+      if (action.adapter === 'ui') {
+        expect(action.layer).toBe('ui')
+        expect(action.ui).toBeTruthy()
+      } else {
+        // 窗口控制桥是契约外正式 preload，层级为 ipc；方法必须在白名单内（close 不开放）
+        expect(action.layer).toBe('ipc')
+        expect(['minimize', 'toggleMaximize', 'isMaximized', 'state']).toContain(action.window?.method)
+      }
     }
-    // F5 修复后已无 pending 的 UI 动作（ui.chat.selectSession 改为按菜单项语义定位并通过真实验证）
-    const pendingUi = [...actions.all.values()].filter((action) => action.origin === 'tool' && action.status === 'pending')
-    expect(pendingUi.map((action) => action.id)).toEqual([])
+    // 工具动作不允许 pending 冒充（登记即须可执行）
+    const pendingTool = [...actions.all.values()].filter((action) => action.origin === 'tool' && action.status === 'pending')
+    expect(pendingTool.map((action) => action.id)).toEqual([])
+  })
+
+  it('本地可验证动作已提升为 mapped；N12 白名单闸门保持 pending', () => {
+    for (const id of ['imageGen.analyzeComfyWorkflow', 'announcement.setServerUrl', 'character.importBatchCancel', 'lorebook.importWithTemplate']) {
+      const action = actions.all.get(id)
+      expect(action.status, id).toBe('mapped')
+      expect(actions.executable.has(id), id).toBe(true)
+      expect(action.requires, id).toEqual([])
+    }
+    // 取消类动作绕过单写者队列
+    expect(actions.all.get('character.importBatchCancel').control).toBe(true)
+    // font.saveFont 受 N12 白名单限制（仅接受 selectFont 登记过的路径），不可用显式路径绕过
+    const saveFont = actions.all.get('font.saveFont')
+    expect(saveFont.status).toBe('pending')
+    expect(String(saveFont.pendingReason)).toContain('N12')
+    expect(actions.executable.has('font.saveFont')).toBe(false)
   })
 
   it('settings.get 登记了凭据脱敏键', () => {
@@ -181,6 +205,38 @@ describe('动作目录运行期视图', () => {
     expect(() => unwrapDispatch({ __dispatchError: 'x' })).toThrow(/x/)
     expect(() => unwrapDispatch({ __callError: 'y' })).toThrow(/y/)
     expect(unwrapDispatch({ __value: 42 })).toBe(42)
+  })
+
+  it('window 适配器经窗口控制桥执行，白名单外方法被拒绝', async () => {
+    const calls = []
+    const fakePage = { evaluate: async (fn, payload) => { calls.push(payload); return { __value: true } } }
+    const action = actions.executable.get('window.isMaximized')
+    const outcome = await dispatchAction(fakePage, action, [])
+    expect(outcome).toEqual({ __value: true })
+    expect(calls[0]).toEqual({ method: 'isMaximized', args: [] })
+    // close 不在白名单：即使有人手改目录，执行器也拒绝
+    const rogue = { ...action, id: 'window.close', window: { method: 'close' } }
+    await expect(dispatchAction(fakePage, rogue, [])).rejects.toThrow(/白名单/)
+  })
+
+  it('window.state 由屏幕位置推导窗口状态（Windows 最小化位于 -32000）', async () => {
+    const mk = (value) => ({ evaluate: async () => ({ __value: value }) })
+    const action = actions.executable.get('window.state')
+    const minimized = await dispatchAction(mk({ isMaximized: false, visibilityState: 'visible', screenX: -32000, screenY: -32000 }), action, [])
+    expect(minimized.__value.windowState).toBe('minimized')
+    const maximized = await dispatchAction(mk({ isMaximized: true, visibilityState: 'visible', screenX: 0, screenY: 0 }), action, [])
+    expect(maximized.__value.windowState).toBe('maximized')
+    const normal = await dispatchAction(mk({ isMaximized: false, visibilityState: 'visible', screenX: 100, screenY: 100 }), action, [])
+    expect(normal.__value.windowState).toBe('normal')
+  })
+
+  it('press 步骤与 readText property 的声明校验', () => {
+    const base = { id: 'ui.probe', origin: 'tool', adapter: 'ui' }
+    expect(validateUiSpec({ ...base, ui: { kind: 'press', key: 'Enter' } })).toEqual([])
+    expect(validateUiSpec({ ...base, ui: { kind: 'press' } }).join()).toMatch(/缺少 key/)
+    expect(validateUiSpec({ ...base, ui: { kind: 'readText', placeholder: 'x', property: 'value' } })).toEqual([])
+    expect(validateUiSpec({ ...base, ui: { kind: 'readText', placeholder: 'x', property: '' } }).join()).toMatch(/property/)
+    expect(validateUiSpec({ ...base, ui: { kind: 'teleport' } }).join()).toMatch(/kind 非法/)
   })
 })
 

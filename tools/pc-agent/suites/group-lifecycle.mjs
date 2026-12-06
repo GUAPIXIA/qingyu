@@ -151,9 +151,16 @@ export const groupLifecycleSuite = {
 
     await recorder.step('UI：群聊页面能看到该群', async () => {
       await invoke('ui.navigate', ['群聊'])
-      const outcome = await request('invoke', { action: 'ui.readMainText', args: [] })
-      recorder.expect(outcome.status === 'succeeded', `读取群聊页失败：${outcome.error?.message ?? outcome.status}`)
-      const text = String(outcome.result ?? '')
+      // 重启后跨页面族切换会重挂载 + 懒加载分块，main 先以空壳出现，单次读取会拿到空文本。
+      // 有界轮询读取（仍只走 mapped 的 ui.readMainText），命中即停。
+      let text = ''
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        const outcome = await request('invoke', { action: 'ui.readMainText', args: [] })
+        recorder.expect(outcome.status === 'succeeded', `读取群聊页失败：${outcome.error?.message ?? outcome.status}`)
+        text = String(outcome.result ?? '')
+        if (text.includes(groupName)) break
+        await new Promise((done) => setTimeout(done, 500))
+      }
       recorder.expect(text.includes(groupName), `界面文本不含「${groupName}」：${text.replace(/\s+/g, ' ').slice(0, 100)}`)
       return text.replace(/\s+/g, ' ').slice(0, 60)
     })

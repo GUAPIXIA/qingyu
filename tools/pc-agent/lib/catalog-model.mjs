@@ -17,7 +17,10 @@ export const STATUSES = ['unregistered', 'pending', 'mapped']
 /** 执行层级，与方案 §6 一致 */
 export const LAYERS = ['mock', 'service', 'ipc', 'ui']
 /** 工具来源动作可用的适配器（非 window.api 路径的动作） */
-export const ADAPTERS = ['ui']
+// ui：声明式界面步骤；window：契约外的窗口控制桥（window.qingyuWindowControls，见 electron/ipc/windowControls.ts）
+export const ADAPTERS = ['ui', 'window']
+// 窗口桥只暴露这四个方法；close 故意不登记（会摧毁被测窗口，窗口销毁由会话生命周期负责）
+export const WINDOW_METHODS = ['minimize', 'toggleMaximize', 'isMaximized', 'state']
 /** 动作来源：contract = 映射 window.api 成员；tool = 工具自定义动作（如 UI 操作） */
 export const ORIGINS = ['contract', 'tool']
 
@@ -200,6 +203,13 @@ export function validateCatalog({ contract, catalog, exclusions, matrixText, req
         validateActionCommon(action, { errors, warnings, seenIds, seenPaths })
         if (!ADAPTERS.includes(action.adapter)) {
           errors.push(`工具动作的 adapter 非法：${action.id} → ${action.adapter}，允许值 ${ADAPTERS.join(' / ')}`)
+        }
+        if (action.adapter === 'window') {
+          // 窗口控制桥（契约外 preload）：方法白名单 + 层级固定 ipc；close 不开放（窗口销毁归会话生命周期）
+          if (!WINDOW_METHODS.includes(action.window?.method)) {
+            errors.push(`window 适配器动作的 window.method 非法：${action.id} → ${action.window?.method}，允许值 ${WINDOW_METHODS.join(' / ')}`)
+          }
+          if (action.layer !== 'ipc') errors.push(`window 适配器动作的 layer 必须为 ipc：${action.id} → ${action.layer}`)
         }
         if (action.status === 'pending' && !String(action.pendingReason ?? '').trim()) {
           errors.push(`状态为 pending 的动作必须写明 pendingReason：${action.id}`)
@@ -413,7 +423,7 @@ export function renderMatrix({ contract, catalog, exclusions }) {
     lines.push('')
     lines.push('## 3. 工具动作（非契约来源）')
     lines.push('')
-    lines.push('> 这些动作不对应 `window.api` 成员，由工具自身的适配器执行（当前为 UI 层操作）。')
+    lines.push('> 这些动作不对应 `window.api` 成员，由工具自身的适配器执行：`ui` 为声明式界面步骤，`window` 为契约外的窗口控制桥（`window.qingyuWindowControls`）。')
     lines.push('')
     lines.push('| 动作 id | 适配器 | 状态 | 层级 | 写 | 说明 |')
     lines.push('|---|---|---|---|---|---|')

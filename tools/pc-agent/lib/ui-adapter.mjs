@@ -6,10 +6,11 @@
 //   navigate  —— 点击侧栏导航项（role=link, name）
 //   click     —— 点击元素（role/name 或 title）
 //   fill      —— 在输入框填入文本（label/placeholder）
-//   readText  —— 读取元素文本（用于 UI 层断言）
+//   readText  —— 读取元素文本（用于 UI 层断言）；attribute 读属性，property 读 DOM 属性（如输入框 value）
+//   press     —— 页面级键盘按键（如 Enter/Escape/Control+a），作用于当前焦点元素
 // 参数占位：字符串中的 {{0}}、{{1}} 会被位置参数替换。
 
-export const UI_STEP_KINDS = ['navigate', 'goto', 'click', 'clickWithin', 'fill', 'readText', 'debugDump']
+export const UI_STEP_KINDS = ['navigate', 'goto', 'click', 'clickWithin', 'fill', 'readText', 'press', 'debugDump']
 
 export function interpolate(template, args) {
   if (typeof template !== 'string') return template
@@ -112,11 +113,23 @@ async function runStep(page, step, args, context) {
       await locator.first().fill(interpolate(step.value ?? '{{0}}', args), { timeout })
       return { kind: 'fill', target: interpolate(step.name, args) }
     }
+    case 'press': {
+      // 页面级按键：作用于当前焦点元素（fill/click 之后焦点即在该控件上）
+      const key = interpolate(step.key, args)
+      await page.keyboard.press(key)
+      await page.waitForTimeout(step.settleMs ?? 150)
+      return { kind: 'press', key }
+    }
     case 'readText': {      // body=true 时读取整个作用域（含 iframe）的可见文本
       const scope = scopeFor(page, step)
       const element = step.body ? scope.locator('body') : locate(scope, step, args).first()
       await element.waitFor({ state: 'visible', timeout })
-      const text = step.attribute ? await element.getAttribute(step.attribute) : await element.innerText()
+      const text = step.property
+        ? await element.evaluate((node, prop) => {
+            const value = node[prop]
+            return value === undefined || value === null ? '' : String(value)
+          }, step.property)
+        : step.attribute ? await element.getAttribute(step.attribute) : await element.innerText()
       context.readText = text
       return { kind: 'readText', target: interpolate(step.name ?? step.title ?? step.role ?? 'body', args), frame: step.frame ?? null, text: String(text ?? '').slice(0, 200) }
     }
@@ -200,12 +213,17 @@ export function validateUiSpec(action) {
       continue
     }
     if (step.kind === 'debugDump') continue // 诊断步骤：只读取页面结构，无需定位目标
+    if (step.kind === 'press') {
+      if (typeof step.key !== 'string' || !step.key) errors.push(`press 步骤缺少 key（如 Enter/Escape/Control+a）：${action.id}`)
+      continue
+    }
     if (step.kind === 'clickWithin') {
       if (!step.hasText) errors.push(`clickWithin 步骤缺少 hasText：${action.id}`)
       if (!hasTarget) errors.push(`clickWithin 步骤缺少目标名称：${action.id}`)
     } else if (step.kind === 'readText') {
       // 允许只按 role 或 body 读取整块区域（如 main、iframe body）
       if (!hasTarget && !step.role && !step.body) errors.push(`readText 步骤既没有名称、role 也没有 body：${action.id}`)
+      if (step.property !== undefined && (typeof step.property !== 'string' || !step.property)) errors.push(`readText 步骤 property 必须是非空字符串：${action.id}`)
     } else if (!hasTarget) {
       errors.push(`UI 步骤缺少定位信息（name/title/placeholder/label/testId）：${action.id} → ${step.kind}`)
     }

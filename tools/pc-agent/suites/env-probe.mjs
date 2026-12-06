@@ -45,14 +45,9 @@ export const envProbeSuite = {
     await recorder.step('探测应用侧外部依赖配置', async () => {
       const announceUrl = await invoke('announcement.getServerUrl', [], { purpose: 'observe' })
       const servers = await invoke('mcp.listServers', [], { purpose: 'observe' })
-      const bridge = await invoke('bridge.status', [], { purpose: 'observe' })
-      const sync = await invoke('syncCenter.status', [], { purpose: 'observe' })
-      const devices = await invoke('syncCenter.listDevices', [], { purpose: 'observe' })
       findings.push({ dependency: '公告服务器', available: Boolean(announceUrl), detail: String(announceUrl).slice(0, 60), needed: '网络可达' })
       findings.push({ dependency: 'MCP 服务器（产品内）', available: servers.length > 0, detail: `${servers.length} 个配置`, needed: '需用户配置外部 MCP 服务' })
-      findings.push({ dependency: '桥接服务', available: Boolean(bridge.running), detail: `running=${bridge.running}`, needed: '需显式启动并授权监听端口' })
-      findings.push({ dependency: '同步对端设备', available: devices.length > 0, detail: `${devices.length} 台设备`, needed: '需要真实对端（手机/局域网）' })
-      return `公告=${announceUrl ? '有' : '无'} mcp=${servers.length} bridge=${bridge.running} devices=${devices.length} syncReady=${sync.syncReady}`
+      return `公告=${announceUrl ? '有' : '无'} mcp=${servers.length}`
     })
 
     await recorder.step('探测外网可达性', async () => {
@@ -61,11 +56,15 @@ export const envProbeSuite = {
       return `外网=${probe.ok}`
     })
 
-    await recorder.step('需环境动作的阻塞语义与阶段 4 一致', async () => {
+    await recorder.step('需环境动作的阻塞语义（pending→blocked / native-dialog→needs_interaction）', async () => {
       const checks = [
         { action: 'ai.testConnection', args: [{ provider: 'openai', apiKey: '', baseUrl: 'https://example.invalid', model: 'x' }], expect: 'blocked' },
-        { action: 'imageGen.generate', args: ['QA 提示词'], expect: 'blocked' },
-        { action: 'tts.speak', args: ['QA 文本'], expect: 'blocked' },
+        // imageGen.generate 已是 mapped 真实生图动作（归 comfyui.lifecycle 验证），不再是阻塞样本；
+        // ai.listModels 是 pending(network)，门控在参数校验之前，准确阻塞。
+        { action: 'ai.listModels', args: ['openai'], expect: 'blocked' },
+        // ai.chat 是 pending(model)：门控在参数校验之前，空参也准确阻塞。
+        // （tts.speak 已是 mapped 真实合成动作，不再属于“需环境阻塞”样本，由 tts.lifecycle 验证。）
+        { action: 'ai.chat', args: [], expect: 'blocked' },
         { action: 'settings.exportBackup', args: [], expect: 'needs_interaction' },
       ]
       const results = []

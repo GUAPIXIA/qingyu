@@ -4,7 +4,7 @@
   "apiInterface": null,
   "apiPathPrefix": null,
   "sourceFile": null,
-  "note": "工具来源动作：不对应 window.api 成员，由 tools/pc-agent 的适配器执行（当前为 UI 层操作）。新增工具动作请保持 origin=tool 并声明 adapter。",
+  "note": "工具来源动作：不对应 window.api 成员，由 tools/pc-agent 的适配器执行（ui = 声明式界面步骤；window = 契约外窗口控制桥 window.qingyuWindowControls）。新增工具动作请保持 origin=tool 并声明 adapter。",
   "actions": [
     {
       "id": "ui.navigate",
@@ -393,6 +393,250 @@
       },
       "assertions": [
         "返回 url 与元素清单"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "ui.gotoRoute",
+      "apiPath": null,
+      "origin": "tool",
+      "adapter": "ui",
+      "kind": "tool",
+      "status": "mapped",
+      "signature": "ui.gotoRoute(route: string)",
+      "params": [
+        {
+          "name": "route",
+          "type": "string",
+          "required": true,
+          "rest": false
+        }
+      ],
+      "returns": "void",
+      "description": "按 hash 路由直接跳转页面（如 #/regex、#/help），不依赖侧栏展开状态",
+      "layer": "ui",
+      "write": false,
+      "requires": [],
+      "redactKeys": [],
+      "awaitTask": null,
+      "ui": {
+        "kind": "goto",
+        "url": "{{0}}",
+        "settleMs": 800
+      },
+      "assertions": [
+        "页面已切换（见 ui.readMainText）"
+      ],
+      "evidence": [
+        "screenshot"
+      ]
+    },
+    {
+      "id": "ui.fillByPlaceholder",
+      "apiPath": null,
+      "origin": "tool",
+      "adapter": "ui",
+      "kind": "tool",
+      "status": "mapped",
+      "signature": "ui.fillByPlaceholder(placeholder: string, text: string)",
+      "params": [
+        {
+          "name": "placeholder",
+          "type": "string",
+          "required": true,
+          "rest": false
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": true,
+          "rest": false
+        }
+      ],
+      "returns": "void",
+      "description": "向 placeholder 匹配的输入框填入文本（通用输入能力：聊天输入框、斜杠命令、各表单字段；配合 ui.pressKey 可驱动渲染层编排的流程）",
+      "layer": "ui",
+      "write": false,
+      "requires": [],
+      "redactKeys": [],
+      "awaitTask": null,
+      "ui": {
+        "kind": "fill",
+        "role": "textbox",
+        "placeholder": "{{0}}",
+        "value": "{{1}}",
+        "settleMs": 200
+      },
+      "assertions": [
+        "输入框值等于填入文本（见 ui.readInputValue）"
+      ],
+      "evidence": [
+        "screenshot"
+      ]
+    },
+    {
+      "id": "ui.readInputValue",
+      "apiPath": null,
+      "origin": "tool",
+      "adapter": "ui",
+      "kind": "tool",
+      "status": "mapped",
+      "signature": "ui.readInputValue(placeholder: string)",
+      "params": [
+        {
+          "name": "placeholder",
+          "type": "string",
+          "required": true,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "description": "读取 placeholder 匹配的输入框当前值（DOM value 属性，用于核对 fill/键盘操作结果）",
+      "layer": "ui",
+      "write": false,
+      "requires": [],
+      "redactKeys": [],
+      "awaitTask": null,
+      "ui": {
+        "kind": "readText",
+        "role": "textbox",
+        "placeholder": "{{0}}",
+        "property": "value",
+        "settleMs": 150
+      },
+      "assertions": [
+        "返回值等于输入框当前内容"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "ui.pressKey",
+      "apiPath": null,
+      "origin": "tool",
+      "adapter": "ui",
+      "kind": "tool",
+      "status": "mapped",
+      "signature": "ui.pressKey(key: string)",
+      "params": [
+        {
+          "name": "key",
+          "type": "string",
+          "required": true,
+          "rest": false
+        }
+      ],
+      "returns": "void",
+      "description": "页面级键盘按键（如 Enter、Escape、Control+a、Delete），作用于当前焦点元素；与 ui.fillByPlaceholder 组合可发送消息/触发斜杠命令",
+      "layer": "ui",
+      "write": false,
+      "requires": [],
+      "redactKeys": [],
+      "awaitTask": null,
+      "ui": {
+        "kind": "press",
+        "key": "{{0}}",
+        "settleMs": 200
+      },
+      "assertions": [
+        "焦点控件按按键语义响应"
+      ],
+      "evidence": [
+        "screenshot"
+      ]
+    },
+    {
+      "id": "window.minimize",
+      "apiPath": null,
+      "origin": "tool",
+      "adapter": "window",
+      "kind": "tool",
+      "status": "mapped",
+      "signature": "window.minimize()",
+      "params": [],
+      "returns": "void",
+      "description": "最小化主窗口（契约外窗口控制桥 window.qingyuWindowControls；最小化后 window.state 的 visibilityState 为 hidden）",
+      "layer": "ipc",
+      "write": false,
+      "requires": [],
+      "redactKeys": [],
+      "awaitTask": null,
+      "window": {
+        "method": "minimize"
+      },
+      "assertions": [
+        "window.state 返回 visibilityState=hidden"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "window.toggleMaximize",
+      "apiPath": null,
+      "origin": "tool",
+      "adapter": "window",
+      "kind": "tool",
+      "status": "mapped",
+      "signature": "window.toggleMaximize()",
+      "params": [],
+      "returns": "void",
+      "description": "最大化/还原主窗口（对最小化窗口调用会先还原再最大化）",
+      "layer": "ipc",
+      "write": false,
+      "requires": [],
+      "redactKeys": [],
+      "awaitTask": null,
+      "window": {
+        "method": "toggleMaximize"
+      },
+      "assertions": [
+        "window.isMaximized 读回翻转"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "window.isMaximized",
+      "apiPath": null,
+      "origin": "tool",
+      "adapter": "window",
+      "kind": "tool",
+      "status": "mapped",
+      "signature": "window.isMaximized()",
+      "params": [],
+      "returns": "boolean",
+      "description": "读取主窗口是否最大化",
+      "layer": "ipc",
+      "write": false,
+      "requires": [],
+      "redactKeys": [],
+      "awaitTask": null,
+      "window": {
+        "method": "isMaximized"
+      },
+      "assertions": [
+        "返回布尔值"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "window.state",
+      "apiPath": null,
+      "origin": "tool",
+      "adapter": "window",
+      "kind": "tool",
+      "status": "mapped",
+      "signature": "window.state()",
+      "params": [],
+      "returns": "{ isMaximized: boolean; visibilityState: string; screenX: number; screenY: number; windowState: 'normal' | 'minimized' | 'maximized' }",
+      "description": "组合读取窗口状态：最大化标志 + 页面可见性 + 屏幕位置，并推导 OS 级窗口状态（Windows 最小化窗口被移到 -32000；Electron Windows 最小化不改变 visibilityState，故用屏幕位置判定）",
+      "layer": "ipc",
+      "write": false,
+      "requires": [],
+      "redactKeys": [],
+      "awaitTask": null,
+      "window": {
+        "method": "state"
+      },
+      "assertions": [
+        "返回 isMaximized、visibilityState、screenX/screenY 与推导的 windowState（normal/minimized/maximized）"
       ],
       "evidence": []
     }

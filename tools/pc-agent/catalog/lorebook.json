@@ -198,7 +198,7 @@
       "apiPath": "window.api.lorebook.importWithTemplate",
       "origin": "contract",
       "kind": "method",
-      "status": "pending",
+      "status": "mapped",
       "signature": "importWithTemplate(sourceId: string, template: LorebookMappingTemplate): Promise<LorebookImportResult>",
       "params": [
         {
@@ -215,25 +215,27 @@
         }
       ],
       "returns": "Promise<LorebookImportResult>",
-      "description": "按模板导入世界书",
+      "description": "按映射模板导入世界书（sourceId 来自 openMappingSource，可传 sourcePath 全程免对话框）",
       "layer": "ipc",
       "write": true,
-      "requires": [
-        "native-dialog"
-      ],
+      "requires": [],
       "redactKeys": [],
       "awaitTask": null,
       "control": false,
       "dialog": null,
       "modes": [],
       "targetRef": null,
-      "preconditions": [],
+      "preconditions": [
+        "先调用 lorebook.openMappingSource（可传 sourcePath）取得 sourceId"
+      ],
       "sideEffect": "写入隔离测试档案",
       "cancelable": false,
       "waitFor": null,
-      "assertions": [],
+      "assertions": [
+        "返回 lorebook/detection/report，导入条目可在 lorebook.list 读回"
+      ],
       "evidence": [],
-      "pendingReason": "依赖 openMappingSource 的 sourceId"
+      "pendingReason": null
     },
     {
       "id": "lorebook.healthCheck",

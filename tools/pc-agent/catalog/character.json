@@ -283,29 +283,29 @@
       "apiPath": "window.api.character.importBatchCancel",
       "origin": "contract",
       "kind": "method",
-      "status": "pending",
+      "status": "mapped",
       "signature": "importBatchCancel(): Promise<void>",
       "params": [],
       "returns": "Promise<void>",
-      "description": "取消批量导入",
+      "description": "取消批量导入（幂等：无进行中批次时安全空操作，不依赖对话框）",
       "layer": "ipc",
       "write": true,
-      "requires": [
-        "native-dialog"
-      ],
+      "requires": [],
       "redactKeys": [],
       "awaitTask": null,
-      "control": false,
+      "control": true,
       "dialog": null,
       "modes": [],
       "targetRef": null,
       "preconditions": [],
-      "sideEffect": "写入隔离测试档案",
+      "sideEffect": "取消进行中的批量导入（幂等）",
       "cancelable": true,
       "waitFor": null,
-      "assertions": [],
+      "assertions": [
+        "无进行中批次时调用成功且无副作用"
+      ],
       "evidence": [],
-      "pendingReason": "只在批量导入进行中有意义，依赖原生对话框流程"
+      "pendingReason": null
     },
     {
       "id": "character.bindLorebook",

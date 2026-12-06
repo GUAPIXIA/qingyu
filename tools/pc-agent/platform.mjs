@@ -49,6 +49,24 @@ export function sanitizedEnv() {
   const leaked = env.ELECTRON_RUN_AS_NODE ?? null
   delete env.ELECTRON_RUN_AS_NODE
   delete env.ELECTRON_NO_ATTACH_CONSOLE
+  // 宿主进程的 PATH 可能不含系统目录（如从精简运行时启动）；产品主进程需要 spawn
+  // powershell.exe 等系统组件（TTS 系统语音引擎/停止/音色列表），缺失会误报 ENOENT。
+  // win32 下补齐标准系统目录（只增不删，不改变其余清理语义）。
+  if (process.platform === 'win32') {
+    const root = env.SystemRoot ?? env.windir ?? 'C:\\Windows'
+    const required = [
+      join(root, 'System32'),
+      root,
+      join(root, 'System32', 'WindowsPowerShell', 'v1.0'),
+      join(root, 'System32', 'Wbem'),
+    ]
+    const pathKey = Object.keys(env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH'
+    const current = String(env[pathKey] ?? '').split(';').map((item) => item.trim().toLowerCase()).filter(Boolean)
+    const missing = required.filter((dir) => !current.includes(dir.toLowerCase()))
+    if (missing.length > 0) {
+      env[pathKey] = [String(env[pathKey] ?? ''), ...missing].filter(Boolean).join(';')
+    }
+  }
   return { env, sanitized: { ELECTRON_RUN_AS_NODE: leaked } }
 }
 

@@ -117,7 +117,7 @@
       "apiPath": "window.api.announcement.setServerUrl",
       "origin": "contract",
       "kind": "method",
-      "status": "pending",
+      "status": "mapped",
       "signature": "setServerUrl(url: string): Promise<void>",
       "params": [
         {
@@ -128,12 +128,10 @@
         }
       ],
       "returns": "Promise<void>",
-      "description": "设置公告服务器地址",
+      "description": "设置公告服务器地址（纯本地持久化 + isSafeUrl SSRF 白名单校验，不发起网络请求）",
       "layer": "ipc",
       "write": true,
-      "requires": [
-        "network"
-      ],
+      "requires": [],
       "redactKeys": [],
       "awaitTask": null,
       "control": false,
@@ -144,9 +142,11 @@
       "sideEffect": "写入隔离测试档案",
       "cancelable": null,
       "waitFor": null,
-      "assertions": [],
+      "assertions": [
+        "getServerUrl 读回等于设置值"
+      ],
       "evidence": [],
-      "pendingReason": "修改外部服务地址，需显式授权后执行"
+      "pendingReason": null
     }
   ]
 }
