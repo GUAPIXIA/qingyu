@@ -13,6 +13,7 @@ import { clampGateBudgetForBody, type GateProbeSignal } from '../../../shared/re
 import { sanitizeApiKey } from '../../utils/pathGuard'
 import { toClaudeContent, imageErrorHint } from './vision'
 import { openCodeHeaders } from './opencodeHeaders'
+import { proxyFetch } from '../proxyFetch'
 
 export const claudeAdapter: AIAdapter = {
   async chat(params, onChunk, signal, onUsage) {
@@ -91,7 +92,7 @@ export const claudeAdapter: AIAdapter = {
     }
 
     const routingHeaders = openCodeHeaders(baseUrl, params)
-    const sendRequest = () => fetch(url, {
+    const sendRequest = () => proxyFetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -103,7 +104,7 @@ export const claudeAdapter: AIAdapter = {
       },
       body: JSON.stringify(body),
       signal,
-    })
+    }, params.proxyUrl)
 
     let response = await sendRequest()
     if (!response.ok) {
@@ -293,23 +294,23 @@ export const claudeAdapter: AIAdapter = {
     }
   },
 
-  async listModels(baseUrl, apiKey) {
+  async listModels(baseUrl, apiKey, proxyUrl) {
     const url = `${baseUrl.replace(/\/$/, '')}/v1/models`
-    const response = await fetch(url, {
+    const response = await proxyFetch(url, {
       headers: {
         'x-api-key': apiKey,
         'anthropic-version': ANTHROPIC_API_VERSION,
         ...openCodeHeaders(baseUrl),
       },
-    })
+    }, proxyUrl)
     if (!response.ok) throw new Error(`获取模型列表失败: ${response.status}`)
     const data = (await response.json()) as { data?: { id: string }[] }
     return (data.data ?? []).map((m: { id: string }) => m.id)
   },
 
-  async testConnection(baseUrl, apiKey) {
+  async testConnection(baseUrl, apiKey, proxyUrl) {
     try {
-      await this.listModels(baseUrl, apiKey)
+      await this.listModels(baseUrl, apiKey, proxyUrl)
       return true
     } catch {
       return false

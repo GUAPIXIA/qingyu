@@ -162,6 +162,7 @@ function CharacterCardImpl({ character, onEdit, onDelete, onChat, onDetail, view
           apiKey: profile.apiKey,
           baseUrl: profile.baseUrl,
           model,
+          ...(profile.proxyUrl !== undefined ? { proxyUrl: profile.proxyUrl } : {}),
           temperature: 0.3,
           topP: 0.9,
           maxTokens: translationPlan.requestMaxTokens,

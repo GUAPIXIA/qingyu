@@ -139,6 +139,7 @@ export function LorebookKeywordLocalizationModal({
               apiKey: profile.apiKey,
               baseUrl: profile.baseUrl,
               model: model || profile.model,
+              ...(profile.proxyUrl !== undefined ? { proxyUrl: profile.proxyUrl } : {}),
             })
           } finally {
             activeRequestIdsRef.current.delete(requestId)

@@ -18,6 +18,7 @@ import {
   parseLorebookKeywordSuggestions,
   registerAIIPC,
   registerAdapter,
+  resolveEffectiveChatProxyUrl,
   unregisterAdapter,
 } from '../ai'
 import {
@@ -1297,5 +1298,38 @@ describe('适配器注册表（3.1 提供商扩展）', () => {
 
     const [url] = fetchMock.mock.calls[0]
     expect(url).toBe('http://localhost:8000/v1/chat/completions')
+  })
+
+  it('resolveEffectiveChatProxyUrl 支持显式覆盖与直连空串', () => {
+    expect(resolveEffectiveChatProxyUrl('http://127.0.0.1:7890')).toBe('http://127.0.0.1:7890')
+    expect(resolveEffectiveChatProxyUrl('  socks5://127.0.0.1:1080  ')).toBe('socks5://127.0.0.1:1080')
+    expect(resolveEffectiveChatProxyUrl('')).toBe('')
+  })
+
+  it('ai:testConnection 与 ai:listModels 拒绝非法 proxyUrl 并返回可读错误', async () => {
+    const registered = new Map<string, (...args: unknown[]) => unknown>()
+    const ipcMain = {
+      handle: vi.fn((channel: string, handler: (...args: unknown[]) => unknown) => {
+        registered.set(channel, handler)
+      }),
+    }
+    registerAIIPC(ipcMain as unknown as Parameters<typeof registerAIIPC>[0])
+
+    const testRes = await registered.get('ai:testConnection')!(
+      {},
+      { type: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-key', proxyUrl: 'bad-proxy' },
+    )
+    expect(testRes).toMatchObject({ success: false })
+    expect((testRes as { error: string }).error).toContain('格式无效')
+
+    const listRes = await registered.get('ai:listModels')!(
+      {},
+      'openai',
+      'https://api.openai.com/v1',
+      'sk-key',
+      'ftp://127.0.0.1:21',
+    )
+    expect(listRes).toMatchObject({ success: false })
+    expect((listRes as { error: string }).error).toContain('不支持的代理协议')
   })
 })

@@ -175,7 +175,7 @@ export function QuickSettingsPanel({
     }
     setModelListLoading(true)
     setModelListError(false)
-    window.api.ai.listModels(p.provider, p.baseUrl, p.apiKey)
+    window.api.ai.listModels(p.provider, p.baseUrl, p.apiKey, p.proxyUrl)
       .then((res) => {
         if (res.success && res.models && res.models.length > 0) {
           setModelList(res.models)
@@ -198,7 +198,7 @@ export function QuickSettingsPanel({
     if (!p) return
     setModelListLoading(true)
     setModelListError(false)
-    window.api.ai.listModels(p.provider, p.baseUrl, p.apiKey)
+    window.api.ai.listModels(p.provider, p.baseUrl, p.apiKey, p.proxyUrl)
       .then((res) => {
         if (res.success && res.models && res.models.length > 0) {
           setModelList(res.models)
@@ -222,6 +222,7 @@ export function QuickSettingsPanel({
         baseUrl: p.baseUrl,
         apiKey: p.apiKey,
         model: p.model || settings.activeModel || 'gpt-4o-mini',
+        ...(p.proxyUrl !== undefined ? { proxyUrl: p.proxyUrl } : {}),
       })
       setTestResult({
         success: res.success,

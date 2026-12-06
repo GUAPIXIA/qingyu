@@ -5,6 +5,8 @@ import type { FeatureTaskOwner } from '../../shared/featureSource'
 import type { IpcMain, WebContents } from 'electron'
 import { completeGroupSpatialCheckpoint } from '../features/spatial/dialogue/groupCheckpoint'
 import type { AICompletion, ChatParams, ProviderType } from '../../shared/types'
+import { parseProxyUrl } from '../../shared/proxy'
+import { resolveEffectiveChatProxyUrl } from './proxyFetch'
 import { IPC_EVENTS } from '../../shared/ipc-channels'
 import { stripAllThinking } from '../../shared/thoughtMarkup'
 import { countTokens, countMessagesTokens } from './tokenizer'
@@ -88,6 +90,8 @@ export function getAdapter(provider: string): AIAdapter {
   if (custom) return custom
   return builtinAdapters[provider as ProviderType] ?? openaiAdapter
 }
+
+export { resolveEffectiveChatProxyUrl } from './proxyFetch'
 
 // ===================== IPC 注册 =====================
 const activeRequests = new Map<string, AbortController>()
@@ -195,13 +199,20 @@ export async function chatWithRetry(
   timeoutMs = DEFAULT_TIMEOUT_MS,
 ): Promise<AICompletion> {
   const startedAt = Date.now()
+  const effectiveProxyUrl = resolveEffectiveChatProxyUrl(params.proxyUrl, {
+    provider: params.provider,
+    baseUrl: params.baseUrl,
+  })
+  const resolvedParams: ChatParams = effectiveProxyUrl && params.proxyUrl !== effectiveProxyUrl
+    ? { ...params, proxyUrl: effectiveProxyUrl }
+    : params
   // 阶段8（§4.3）：调用方给出档位（reasoningGate）时，主进程在此统一解析 knob 与承诺值——
   // 跳过已被明确 400 拒绝的 knob、用 GateProbe 样本给出预算承诺值；适配器只消费结果。
   // 缺省（kill switch 关闭 / 调用方未接线）完全不介入，保持适配器现行行为。
-  const requestedGate = params.reasoningGate
+  const requestedGate = resolvedParams.reasoningGate
   let dispatchParams: ChatParams = requestedGate
-    ? { ...params, reasoningGate: resolveDispatchGateDirective(params, requestedGate) }
-    : params
+    ? { ...resolvedParams, reasoningGate: resolveDispatchGateDirective(resolvedParams, requestedGate) }
+    : resolvedParams
   const gateScope = { provider: params.provider, baseUrl: params.baseUrl, model: params.model }
   let completionGateProbe: GateProbeSignal | undefined
   let completionEarlyAbort = false
@@ -444,20 +455,36 @@ function resolveDispatchGateDirective(
 
 export function registerAIIPC(ipcMain: IpcMain): void {
   // 获取模型列表
-  ipcMain.handle('ai:listModels', async (_event, provider: ProviderType, baseUrl: string, apiKey: string) => {
+  ipcMain.handle('ai:listModels', async (_event, provider: ProviderType, baseUrl: string, apiKey: string, proxyUrl?: string) => {
     try {
-      return { success: true, models: await getAdapter(provider).listModels(baseUrl, apiKey) }
+      const effectiveProxyUrl = resolveEffectiveChatProxyUrl(proxyUrl, { provider, baseUrl })
+      if (effectiveProxyUrl) parseProxyUrl(effectiveProxyUrl)
+      const adapter = getAdapter(provider)
+      const models = effectiveProxyUrl
+        ? await adapter.listModels(baseUrl, apiKey, effectiveProxyUrl)
+        : await adapter.listModels(baseUrl, apiKey)
+      return { success: true, models }
     } catch (e) {
       return { success: false, error: (e as Error).message }
     }
   })
 
   // 测试连接
-  ipcMain.handle('ai:testConnection', async (_event, config: { type: ProviderType; baseUrl: string; apiKey: string }) => {
+  ipcMain.handle('ai:testConnection', async (_event, config: { type: ProviderType; baseUrl: string; apiKey: string; proxyUrl?: string }) => {
     try {
-      const success = await getAdapter(config.type).testConnection(config.baseUrl, config.apiKey)
+      const effectiveProxyUrl = resolveEffectiveChatProxyUrl(config.proxyUrl, {
+        provider: config.type,
+        baseUrl: config.baseUrl,
+      })
+      if (effectiveProxyUrl) parseProxyUrl(effectiveProxyUrl)
+      const adapter = getAdapter(config.type)
+      const success = effectiveProxyUrl
+        ? await adapter.testConnection(config.baseUrl, config.apiKey, effectiveProxyUrl)
+        : await adapter.testConnection(config.baseUrl, config.apiKey)
       if (success) {
-        const models = await getAdapter(config.type).listModels(config.baseUrl, config.apiKey)
+        const models = effectiveProxyUrl
+          ? await adapter.listModels(config.baseUrl, config.apiKey, effectiveProxyUrl)
+          : await adapter.listModels(config.baseUrl, config.apiKey)
         return { success: true, models }
       }
       return { success: false, error: '连接失败' }
@@ -588,6 +615,7 @@ export function registerAIIPC(ipcMain: IpcMain): void {
       apiKey: string
       baseUrl: string
       model: string
+      proxyUrl?: string
     },
   ) => {
     const contents = (payload?.contents ?? []).filter((c) => typeof c === 'string' && c.trim())
@@ -618,6 +646,7 @@ export function registerAIIPC(ipcMain: IpcMain): void {
       apiKey: payload.apiKey,
       baseUrl: payload.baseUrl,
       model: payload.model,
+      ...(payload.proxyUrl !== undefined ? { proxyUrl: payload.proxyUrl } : {}),
       temperature: 0.3,
       topP: 0.9,
       maxTokens: requestPlan.requestMaxTokens,
@@ -644,6 +673,7 @@ export function registerAIIPC(ipcMain: IpcMain): void {
       apiKey: string
       baseUrl: string
       model: string
+      proxyUrl?: string
     },
   ) => {
     const mode: LorebookKeywordEnrichmentMode = payload?.mode === 'enrich' ? 'enrich' : 'localize'
@@ -708,6 +738,7 @@ export function registerAIIPC(ipcMain: IpcMain): void {
       apiKey: payload.apiKey,
       baseUrl: payload.baseUrl,
       model: payload.model,
+      ...(payload.proxyUrl !== undefined ? { proxyUrl: payload.proxyUrl } : {}),
       temperature: 0.2,
       topP: 0.9,
       maxTokens: requestPlan.requestMaxTokens,

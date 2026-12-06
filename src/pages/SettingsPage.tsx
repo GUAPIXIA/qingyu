@@ -9,9 +9,10 @@ import { AppearanceSection } from './settings/AppearanceSection'
 import { BehaviorSection } from './settings/BehaviorSection'
 import { GenerationPlanningSection } from './settings/GenerationPlanningSection'
 import { UpdaterSection } from './settings/UpdaterSection'
-import { SectionCard } from '../components/common/SettingsShared'
+import { SectionCard, Toggle } from '../components/common/SettingsShared'
 import { ConfirmDialog } from '../components/common/ConfirmDialog'
 import type { CustomFont } from '../../shared/types'
+import { validateProxyUrl } from '../../shared/proxy'
 import {
   Settings as SettingsIcon,
   Database,
@@ -21,6 +22,7 @@ import {
   Plug,
   ExternalLink,
   Globe,
+  Image as ImageIcon,
   Palette,
   Sliders,
   BrainCircuit,
@@ -351,24 +353,148 @@ export function SettingsPage() {
         </div>
         <div id="settings-network">
         <SectionCard title="网络" icon={<Globe className="w-4 h-4" />} storageKey="network">
-          <div className="mt-3 space-y-3">
-            <div>
-              <p className="text-sm mb-1.5">封面下载代理</p>
-              <p className="text-xs text-tavern-text-muted mb-2">
-                导入角色卡时通过代理服务器下载封面图片，留空则直连。格式如 http://127.0.0.1:7890
-              </p>
-              <input
-                type="text"
-                className="input text-sm w-full max-w-sm"
-                value={settings.coverProxyUrl ?? ''}
-                onChange={(e) => {
-                  const val = e.target.value.trim()
-                  updateSettings({ coverProxyUrl: val || undefined })
-                }}
-                placeholder="http://127.0.0.1:7890"
-              />
-            </div>
-          </div>
+          {(() => {
+            const chatProxyErr = validateProxyUrl(settings.chatProxyUrl)
+            const hasChatProxy = Boolean(settings.chatProxyUrl?.trim())
+            const hasCoverProxy = Boolean(settings.coverProxyUrl?.trim())
+            return (
+              <div className="mt-3 grid grid-cols-1 items-stretch gap-4 xl:grid-cols-2">
+                {/* 左卡：对话 API 代理 */}
+                <section className="flex flex-col overflow-hidden rounded-2xl border border-tavern-border-soft bg-tavern-bg-soft/35">
+                  <div className="flex items-start gap-3 border-b border-tavern-border-soft bg-tavern-bg-card/45 px-4 py-3.5">
+                    <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-tavern-accent/15 bg-tavern-accent-soft text-tavern-accent">
+                      <Plug className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold text-tavern-text">对话 API 代理</h3>
+                        <span
+                          className={cn(
+                            'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium',
+                            chatProxyErr
+                              ? 'bg-tavern-danger/10 text-tavern-danger'
+                              : hasChatProxy
+                                ? 'bg-tavern-accent-soft text-tavern-accent'
+                                : 'bg-tavern-bg-hover text-tavern-text-muted',
+                          )}
+                        >
+                          {chatProxyErr ? '格式无效' : hasChatProxy ? '已配置' : '直连'}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-tavern-text-muted">
+                        全局对话请求（聊天、测试连接、模型列表、翻译等）默认经此代理发出，本地地址自动直连
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex-1 divide-y divide-tavern-border-soft px-4">
+                    <div className="py-3.5">
+                      <label htmlFor="chat-proxy-url" className="block text-sm font-medium text-tavern-text mb-2">
+                        代理地址
+                      </label>
+                      <input
+                        id="chat-proxy-url"
+                        type="text"
+                        aria-label="对话 API 代理"
+                        aria-invalid={Boolean(chatProxyErr)}
+                        className={cn(
+                          'input w-full text-sm font-mono',
+                          chatProxyErr && 'border-tavern-danger focus:border-tavern-danger',
+                        )}
+                        value={settings.chatProxyUrl ?? ''}
+                        onChange={(e) => {
+                          const val = e.target.value.trim()
+                          updateSettings({ chatProxyUrl: val || undefined })
+                        }}
+                        placeholder="http://127.0.0.1:7890 或 socks5://127.0.0.1:1080"
+                      />
+                      {chatProxyErr ? (
+                        <p role="alert" className="mt-1.5 text-xs text-tavern-danger">
+                          {chatProxyErr}
+                        </p>
+                      ) : (
+                        <p className="mt-1.5 text-[11px] leading-relaxed text-tavern-text-muted">
+                          支持 http://、https://、socks5://，留空直连；单条连接可在「模型 → 对话 API」单独覆盖。
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between gap-5 py-3.5">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-tavern-text">代理不可达时自动回退直连</p>
+                        <p className="mt-0.5 text-xs leading-relaxed text-tavern-text-muted">
+                          代理端口未启动或连不上（请求尚未发往上游，不会重复计费）时自动改用直连；关闭后严格仅走代理
+                        </p>
+                      </div>
+                      <Toggle
+                        label="代理不可达时自动回退直连"
+                        checked={settings.chatProxyFallbackDirect !== false}
+                        onChange={(checked) => updateSettings({ chatProxyFallbackDirect: checked })}
+                      />
+                    </div>
+                  </div>
+                </section>
+
+                {/* 右卡：封面下载代理 */}
+                <section className="flex flex-col overflow-hidden rounded-2xl border border-tavern-border-soft bg-tavern-bg-soft/35">
+                  <div className="flex items-start gap-3 border-b border-tavern-border-soft bg-tavern-bg-card/45 px-4 py-3.5">
+                    <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-tavern-accent/15 bg-tavern-accent-soft text-tavern-accent">
+                      <ImageIcon className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold text-tavern-text">封面下载代理</h3>
+                        <span
+                          className={cn(
+                            'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium',
+                            hasCoverProxy
+                              ? 'bg-tavern-accent-soft text-tavern-accent'
+                              : 'bg-tavern-bg-hover text-tavern-text-muted',
+                          )}
+                        >
+                          {hasCoverProxy ? '已配置' : '直连'}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-tavern-text-muted">
+                        导入角色卡时用于下载远程封面图片，与对话 API 代理相互独立
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex-1 divide-y divide-tavern-border-soft px-4">
+                    <div className="py-3.5">
+                      <label htmlFor="cover-proxy-url" className="block text-sm font-medium text-tavern-text mb-2">
+                        代理地址
+                      </label>
+                      <input
+                        id="cover-proxy-url"
+                        type="text"
+                        aria-label="封面下载代理"
+                        className="input w-full text-sm font-mono"
+                        value={settings.coverProxyUrl ?? ''}
+                        onChange={(e) => {
+                          const val = e.target.value.trim()
+                          updateSettings({ coverProxyUrl: val || undefined })
+                        }}
+                        placeholder="http://127.0.0.1:7890"
+                      />
+                      <p className="mt-1.5 text-[11px] leading-relaxed text-tavern-text-muted">
+                        导入角色卡时通过代理服务器下载封面图片，留空则直连。格式如 http://127.0.0.1:7890
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between gap-5 py-3.5">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-tavern-text">直连与代理竞速回退</p>
+                        <p className="mt-0.5 text-xs leading-relaxed text-tavern-text-muted">
+                          同时尝试直连与代理下载，先成功者优先；代理未启动时自动走直连
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-tavern-success/10 px-2 py-1 text-[10px] font-semibold text-tavern-success">
+                        始终开启
+                      </span>
+                    </div>
+                  </div>
+                </section>
+              </div>
+            )
+          })()}
         </SectionCard>
         </div>
         <div id="settings-data">

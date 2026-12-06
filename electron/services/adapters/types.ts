@@ -29,8 +29,8 @@ export interface AIAdapter {
     signal: AbortSignal,
     onUsage?: (usage: TokenUsageInfo) => void,
   ): Promise<AICompletion>
-  listModels(baseUrl: string, apiKey: string): Promise<string[]>
-  testConnection(baseUrl: string, apiKey: string): Promise<boolean>
+  listModels(baseUrl: string, apiKey: string, proxyUrl?: string): Promise<string[]>
+  testConnection(baseUrl: string, apiKey: string, proxyUrl?: string): Promise<boolean>
 }
 
 /** Token 用量信息 */

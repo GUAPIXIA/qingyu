@@ -10,6 +10,7 @@ import type { AICompletion } from '../../../shared/types'
 import type { GateProbeSignal } from '../../../shared/reasoningGate'
 import { parseImageDataUrl, imageErrorHint } from './vision'
 import { openCodeHeaders } from './opencodeHeaders'
+import { proxyFetch } from '../proxyFetch'
 
 export const geminiAdapter: AIAdapter = {  async chat(params, onChunk, signal, onUsage) {
     const { baseUrl, apiKey, model, temperature, topP,
@@ -89,12 +90,12 @@ export const geminiAdapter: AIAdapter = {  async chat(params, onChunk, signal, o
     }
 
     const routingHeaders = openCodeHeaders(baseUrl, params)
-    const sendRequest = () => fetch(url, {
+    const sendRequest = () => proxyFetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey, ...routingHeaders },
       body: JSON.stringify(body),
       signal,
-    })
+    }, params.proxyUrl)
 
     let response = await sendRequest()
     if (!response.ok) {
@@ -338,12 +339,12 @@ export const geminiAdapter: AIAdapter = {  async chat(params, onChunk, signal, o
     }
   },
 
-  async listModels(baseUrl, apiKey) {
+  async listModels(baseUrl, apiKey, proxyUrl) {
     const url = `${baseUrl.replace(/\/$/, '')}/v1beta/models`
     // NEW-L4 修复：部分 Gemini 兼容代理要求鉴权头，带上 API Key
-    const response = await fetch(url, {
+    const response = await proxyFetch(url, {
       headers: { ...(apiKey ? { 'x-goog-api-key': apiKey } : {}), ...openCodeHeaders(baseUrl) },
-    })
+    }, proxyUrl)
     if (!response.ok) throw new Error(`获取模型列表失败: ${response.status}`)
     const data = (await response.json()) as { models?: { supportedGenerationMethods?: string[]; name: string }[] }
     return (data.models ?? [])
@@ -353,9 +354,9 @@ export const geminiAdapter: AIAdapter = {  async chat(params, onChunk, signal, o
       .map((m: { name: string }) => m.name.replace('models/', ''))
   },
 
-  async testConnection(baseUrl, apiKey) {
+  async testConnection(baseUrl, apiKey, proxyUrl) {
     try {
-      await this.listModels(baseUrl, apiKey)
+      await this.listModels(baseUrl, apiKey, proxyUrl)
       return true
     } catch {
       return false

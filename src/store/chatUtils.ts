@@ -217,7 +217,7 @@ const lorebookCompressionInFlight = new Map<string, Promise<{ key: string; entry
 
 export async function compressLorebookOverflow(
   request: LorebookCompressionRequest,
-  conn: { provider: string; apiKey: string; baseUrl: string; model: string },
+  conn: { provider: string; apiKey: string; baseUrl: string; model: string; proxyUrl?: string },
   owner?: FeatureOwner,
 ): Promise<{ key: string; entry: LorebookCompressionCacheEntry } | null> {
   if (!request.contents.length || request.targetTokens < 32) return null
@@ -237,6 +237,7 @@ export async function compressLorebookOverflow(
         apiKey: conn.apiKey,
         baseUrl: conn.baseUrl,
         model: conn.model,
+        ...(conn.proxyUrl !== undefined ? { proxyUrl: conn.proxyUrl } : {}),
       })
       // 去除思考标签与空白；空结果或超出目标均不写缓存，避免下一轮重复命中无效结果。
       const summary = stripAllThinking(String(raw ?? ''))
@@ -294,6 +295,7 @@ export function buildLorebookRevisionCorpus(
 /**
  * 构造语义检索缓存键。检索参数必须全部入键，避免用户切换服务、阈值或 topK 后
  * 在 TTL 内误用上一套配置的结果。JSON 序列化也避免正文中的分隔符造成碰撞。
+ * queryMode/secondaryQuery（双查询升级）入键：升级后不命中旧单查询缓存。
  */
 export function buildSemanticCacheKey(input: {
   scope: 'lore' | 'group-lore' | 'facts' | 'group-facts'
@@ -304,6 +306,8 @@ export function buildSemanticCacheKey(input: {
   model: string
   threshold?: number
   maxResults?: number
+  queryMode?: string
+  secondaryQuery?: string
 }): string {
   return JSON.stringify({
     ...input,

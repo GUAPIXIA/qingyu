@@ -222,6 +222,38 @@ describe('SettingsPage 冒烟测试', () => {
     expect(useSettingsStore.getState().settings.coverProxyUrl).toBe('http://127.0.0.1:1080')
   })
 
+  it('修改对话 API 代理输入框调用 updateSettings 并校验格式', async () => {
+    const { findByLabelText, queryByRole } = render(
+      <MemoryRouter>
+        <SettingsPage />
+      </MemoryRouter>
+    )
+    const input = (await findByLabelText('对话 API 代理')) as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'socks5://127.0.0.1:1080' } })
+    expect(useSettingsStore.getState().settings.chatProxyUrl).toBe('socks5://127.0.0.1:1080')
+    expect(queryByRole('alert')).toBeNull()
+
+    fireEvent.change(input, { target: { value: '127.0.0.1:7890' } })
+    expect(useSettingsStore.getState().settings.chatProxyUrl).toBe('127.0.0.1:7890')
+    expect(queryByRole('alert')?.textContent).toContain('格式无效')
+  })
+
+  it('可切换对话 API 代理不可达时自动回退直连开关', async () => {
+    render(
+      <MemoryRouter>
+        <SettingsPage />
+      </MemoryRouter>
+    )
+    await act(async () => {})
+
+    const toggle = screen.getByRole('switch', { name: '代理不可达时自动回退直连' })
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(toggle)
+    expect(useSettingsStore.getState().settings.chatProxyFallbackDirect).toBe(false)
+    fireEvent.click(toggle)
+    expect(useSettingsStore.getState().settings.chatProxyFallbackDirect).toBe(true)
+  })
+
   it('消息宽度最高可设置为 1600px', async () => {
     const { container } = render(
       <MemoryRouter>

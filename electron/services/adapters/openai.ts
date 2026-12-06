@@ -17,6 +17,7 @@ import type { GateProbeSignal } from '../../../shared/reasoningGate'
 import { sanitizeApiKey } from '../../utils/pathGuard'
 import { toOpenAIContent, imageErrorHint } from './vision'
 import { openCodeHeaders } from './opencodeHeaders'
+import { proxyFetch } from '../proxyFetch'
 
 const SAMPLING_FIELD_PATTERNS: ReadonlyArray<readonly [string, RegExp]> = [
   ['temperature', /\btemperature\b/i],
@@ -129,7 +130,7 @@ export const openaiAdapter: AIAdapter = {
 
     const internalAbort = withInternalAbort(signal)
     const routingHeaders = openCodeHeaders(baseUrl, params)
-    const sendRequest = () => fetch(url, {
+    const sendRequest = () => proxyFetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -138,7 +139,7 @@ export const openaiAdapter: AIAdapter = {
       },
       body: JSON.stringify(body),
       signal: internalAbort.signal,
-    })
+    }, params.proxyUrl)
 
     let response = await sendRequest()
     const rejectedGatePaths = new Set<string>()
@@ -441,19 +442,19 @@ export const openaiAdapter: AIAdapter = {
     }
   },
 
-  async listModels(baseUrl, apiKey) {
+  async listModels(baseUrl, apiKey, proxyUrl) {
     const url = `${baseUrl.replace(/\/$/, '')}/models`
-    const response = await fetch(url, {
+    const response = await proxyFetch(url, {
       headers: { Authorization: `Bearer ${apiKey}`, ...openCodeHeaders(baseUrl) },
-    })
+    }, proxyUrl)
     if (!response.ok) throw new Error(`获取模型列表失败: ${response.status}`)
     const data = (await response.json()) as { data?: { id: string }[] }
     return (data.data ?? []).map((m: { id: string }) => m.id)
   },
 
-  async testConnection(baseUrl, apiKey) {
+  async testConnection(baseUrl, apiKey, proxyUrl) {
     try {
-      await this.listModels(baseUrl, apiKey)
+      await this.listModels(baseUrl, apiKey, proxyUrl)
       return true
     } catch {
       return false

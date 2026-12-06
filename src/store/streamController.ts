@@ -51,6 +51,7 @@ import {
 import { buildLorebookRevisionCorpus, buildSemanticCacheKey, friendlyError, semanticCacheGet, semanticCacheSet } from './chatUtils'
 import { resolveVisionModel } from '../utils/visionModel'
 import { memoryFactsToTexts } from '../../shared/chat-core/memory'
+import { l2Normalize } from '../../shared/chat-core/vector'
 import type { ChatState, StoreGet, StoreSet } from '../features/chat/chatStoreTypes'
 
 // ===================== 流式状态管理（模块级，避免渲染抖动） =====================
@@ -207,6 +208,16 @@ async function fetchSemanticLoreHits(get: StoreGet, set: StoreSet, character: Ch
   })()
   if (!scanText.trim()) return clear()
 
+  // 双查询（改动 B）：末条用户消息独立嵌入，与窗口查询按条目 max 融合——
+  // 本地模型 512 token 左截断下，窗口前部话题对向量不可见，末条消息保证"刚提到的话题"稳定召回。
+  const lastUserMessage = (() => {
+    const msgs = get().messages
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      if (msgs[i].role === 'user' && msgs[i].content?.trim()) return msgs[i].content.trim()
+    }
+    return ''
+  })()
+
   // 缓存：同一轮对话扫描文本不变时复用命中（省嵌入 API 调用）
   const cacheKey = buildSemanticCacheKey({
     scope: 'lore',
@@ -215,8 +226,9 @@ async function fetchSemanticLoreHits(get: StoreGet, set: StoreSet, character: Ch
     provider: st.provider,
     baseUrl: st.baseUrl,
     model: st.model,
-    threshold: st.thresholdMode === 'manual' ? st.threshold : undefined,
     maxResults: st.maxResults,
+    queryMode: 'dual-v1',
+    secondaryQuery: lastUserMessage || undefined,
   })
   const cached = semanticCacheGet<BudgetLoreItem[]>(cacheKey)
   if (cached) {
@@ -234,8 +246,8 @@ async function fetchSemanticLoreHits(get: StoreGet, set: StoreSet, character: Ch
         model: st.model,
         apiKey: st.apiKey ?? '',
       },
-      threshold: st.thresholdMode === 'manual' ? st.threshold : undefined,
       maxResults: st.maxResults,
+      secondaryQuery: lastUserMessage || undefined,
     })
     const items: BudgetLoreItem[] = (hits ?? []).map((h) => ({
       content: replaceVariables(h.content, settings.userName, character.name),
@@ -293,7 +305,6 @@ async function fetchSemanticFacts(get: StoreGet, set: StoreSet): Promise<void> {
     provider: st.provider,
     baseUrl: st.baseUrl,
     model: st.model,
-    threshold: st.thresholdMode === 'manual' ? st.threshold : undefined,
     maxResults: st.maxResults,
   })
   const cached = semanticCacheGet<import('../../shared/domain/semanticFacts').FactSearchHit[]>(cacheKey)
@@ -313,7 +324,6 @@ async function fetchSemanticFacts(get: StoreGet, set: StoreSet): Promise<void> {
         model: st.model,
         apiKey: st.apiKey ?? '',
       },
-      threshold: st.thresholdMode === 'manual' ? st.threshold : undefined,
       maxResults: st.maxResults ?? 3,
     })
     // 阶段三：检索排序（0.5语义+0.3新近+0.2重要性）
@@ -323,13 +333,34 @@ async function fetchSemanticFacts(get: StoreGet, set: StoreSet): Promise<void> {
     if (rankedHits.length > 0 && session.memoryFacts) {
       try {
         const { scoreAndRankFacts, memoryFactToText } = await import('../../shared/chat-core/memory')
+        const facts = session.memoryFacts as import('../../shared/types').MemoryFactRecord[]
+        // P7：优先按 hit 自带下标定位事实（与 factTexts 一一对应），文本校验防错位；
+        // 旧版字符串 hit 无可靠下标时才回退文本匹配。重复事实文本不再串分。
         const matched = rankedHits
-          .map((hit) => ({ hit, fact: (session.memoryFacts as import('../../shared/types').MemoryFactRecord[]).find((fact) => memoryFactToText(fact) === hit.text) }))
+          .map((hit) => {
+            const byIndex = facts[hit.index]
+            const fact = byIndex && memoryFactToText(byIndex) === hit.text
+              ? byIndex
+              : facts.find((candidate) => memoryFactToText(candidate) === hit.text)
+            return { hit, fact }
+          })
           .filter((item): item is { hit: import('../../shared/domain/semanticFacts').FactSearchHit; fact: import('../../shared/types').MemoryFactRecord } => Boolean(item.fact))
         if (matched.length > 0) {
           const ranked = scoreAndRankFacts(matched.map((item) => item.fact), matched.map((item) => item.hit.score))
-          const scoreByText = new Map(matched.map((item) => [memoryFactToText(item.fact), item.hit]))
-          rankedHits = ranked.map((item) => scoreByText.get(memoryFactToText(item.fact))!).filter(Boolean)
+          // 排序结果按事实对象身份 + consumed 集合回填原始 hit（与 memoryCandidates 同款，重复事实互不串位）
+          const consumed = new Set<number>()
+          const reordered: import('../../shared/domain/semanticFacts').FactSearchHit[] = []
+          for (const entry of ranked) {
+            for (let i = 0; i < matched.length; i++) {
+              if (consumed.has(i)) continue
+              if (matched[i].fact === entry.fact) {
+                consumed.add(i)
+                reordered.push(matched[i].hit)
+                break
+              }
+            }
+          }
+          if (reordered.length > 0) rankedHits = reordered
         }
       } catch { /* 排序失败回退原始 hits */ }
     }
@@ -361,9 +392,10 @@ export async function vectorizeSessionFacts(
       apiKey: st.apiKey ?? '',
     }, factTexts)
     if (vectors.length === factTexts.length) {
+      // P5：存前统一 L2 归一化（远端提供方不保证归一化），检索侧余弦=点积口径稳定。
       // 即使旧请求晚到，也会携带旧版本；上下文构建器会拒绝版本不匹配的向量。
       await window.api.chat.updateSession(characterId, sessionId, {
-        factsVectors: vectors,
+        factsVectors: vectors.map((vector) => l2Normalize(vector)),
         factsVectorVersion: memoryVersion,
       })
     }
@@ -555,6 +587,7 @@ export async function attemptTailRepair(input: {
       apiKey: profile.apiKey,
       baseUrl: profile.baseUrl,
       model: input.model,
+      ...(profile.proxyUrl !== undefined ? { proxyUrl: profile.proxyUrl } : {}),
       temperature: input.temperature ?? 0.8,
       topP: 0.95,
       maxTokens: budget.requestMaxTokens,
@@ -1070,6 +1103,7 @@ export async function streamAIResponse(
     apiKey: vision?.apiKey ?? profile.apiKey,
     baseUrl: vision?.baseUrl ?? profile.baseUrl,
     model: effectiveModel,
+    ...(!vision && profile.proxyUrl !== undefined ? { proxyUrl: profile.proxyUrl } : {}),
     temperature: preset?.temperature ?? 0.8,
     topP: preset?.topP ?? 0.95,
     maxTokens: builtContext.requestMaxTokens,

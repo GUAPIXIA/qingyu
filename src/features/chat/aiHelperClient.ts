@@ -24,7 +24,7 @@ export interface AiHelperCallOptions {
   /** 辅助任务观测分类，用于隔离各任务的历史推理样本。 */
   observability?: ChatParams['observability']
   /** 截断时返回已产出正文（仅限解析器自身可容错的辅助调用） */
-  profile: { provider: ProviderType; apiKey: string; baseUrl: string }
+  profile: { provider: ProviderType; apiKey: string; baseUrl: string; proxyUrl?: string }
   activeModel: string
   preset: Preset | null
   /** 活跃请求 ID 集合（用于组件卸载时统一取消） */
@@ -86,6 +86,7 @@ export function callAiHelper(opts: AiHelperCallOptions): Promise<string> {
       apiKey: profile.apiKey,
       baseUrl: profile.baseUrl,
       model: activeModel,
+      ...(profile.proxyUrl !== undefined ? { proxyUrl: profile.proxyUrl } : {}),
       temperature: temperature ?? preset?.temperature ?? 0.5,
       topP: preset?.topP ?? 0.9,
       maxTokens: maxTokens ?? automaticPlan!.requestMaxTokens,

@@ -3,6 +3,7 @@ import { createVendorThinkingStreamFilter, stripVendorThinking } from './types'
 import { normalizeFinishReason } from '../../../shared/generationObservation'
 import { applyInstructTemplate } from '../../../shared/chat-core/chatTemplates'
 import { toOllamaMessages, collectImages, imageErrorHint } from './vision'
+import { proxyFetch } from '../proxyFetch'
 
 /** NEW-L5：按排序后的键序列化对象，保证同内容不同键序产生相同 key */
 function stableStringify(value: unknown): string {
@@ -43,7 +44,7 @@ export const ollamaAdapter: AIAdapter = {
       // 模板停止序列
       if (stopSequences.length > 0) options.stop = stopSequences
 
-      const response = await fetch(url, {
+      const response = await proxyFetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -51,7 +52,7 @@ export const ollamaAdapter: AIAdapter = {
           ...(images.length > 0 ? { images } : {}),
         }),
         signal,
-      })
+      }, params.proxyUrl)
 
       if (!response.ok) {
         const errText = await response.text()
@@ -153,12 +154,12 @@ export const ollamaAdapter: AIAdapter = {
       body.tools = params.tools
     }
 
-    const response = await fetch(url, {
+    const response = await proxyFetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       signal,
-    })
+    }, params.proxyUrl)
 
     if (!response.ok) {
       const errText = await response.text()
@@ -274,17 +275,17 @@ export const ollamaAdapter: AIAdapter = {
     return { text: stripVendorThinking(fullText), finishReason }
   },
 
-  async listModels(baseUrl, _apiKey) {
+  async listModels(baseUrl, _apiKey, proxyUrl) {
     const url = `${baseUrl.replace(/\/$/, '')}/api/tags`
-    const response = await fetch(url)
+    const response = await proxyFetch(url, undefined, proxyUrl)
     if (!response.ok) throw new Error(`获取模型列表失败: ${response.status}`)
     const data = (await response.json()) as { models?: { name: string }[] }
     return (data.models ?? []).map((m: { name: string }) => m.name)
   },
 
-  async testConnection(baseUrl) {
+  async testConnection(baseUrl, _apiKey, proxyUrl) {
     try {
-      await this.listModels(baseUrl, '')
+      await this.listModels(baseUrl, '', proxyUrl)
       return true
     } catch {
       return false

@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSettingsStore } from '../store/useSettingsStore'
 import { pushToast } from '../store/useToastStore'
+import { useSemanticConvergenceNotice } from '../lib/useSemanticConvergenceNotice'
 import { PROVIDER_INFO, isConnectionConfigured } from '../utils/defaults'
 import { cn } from '../lib/utils'
 import { usePersistentState } from '../lib/usePersistentState'
-import type { ProviderType, ConnectionProfile } from '../../shared/types'
+import type { ProviderType, ConnectionProfile, ProxyMode } from '../../shared/types'
+import { resolveProfileProxyUrl } from '../../shared/chatConnection'
+import { sanitizeProxyUrl, validateProxyUrl } from '../../shared/proxy'
 import {
   Plug,
   Loader2,
@@ -56,7 +59,7 @@ const TABS = [
   { key: 'tts', label: 'TTS', icon: Volume2 },
   { key: 'image', label: '生图', icon: Image },
   { key: 'vision', label: '识图', icon: EyeIcon },
-  { key: 'semantic', label: '语义检索', icon: Brain },
+  { key: 'semantic', label: '智能匹配', icon: Brain },
 ] as const
 
 type TabKey = (typeof TABS)[number]['key']
@@ -100,6 +103,7 @@ export function ApiPage() {
     saveStatus,
     saveError,
   } = useSettingsStore()
+  useSemanticConvergenceNotice()
 
   const [tab, setTab] = usePersistentState<TabKey>('api-active-tab', 'chat', {
     validate: (value): value is TabKey => TABS.some((item) => item.key === value),
@@ -109,6 +113,7 @@ export function ApiPage() {
   const [showKey, setShowKey] = useState(false)
   const [contextRawInput, setContextRawInput] = useState('')
   const [nameError, setNameError] = useState<string | null>(null)
+  const [proxyError, setProxyError] = useState<string | null>(null)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<
     { success: boolean; models?: string[]; error?: string } | null
@@ -163,6 +168,7 @@ export function ApiPage() {
     setShowKey(false)
     setTestResult(null)
     setNameError(null)
+    setProxyError(null)
     setEditingId(null)
     editBaselineRef.current = null
   }
@@ -177,6 +183,7 @@ export function ApiPage() {
     setShowKey(false)
     setTestResult(null)
     setNameError(null)
+    setProxyError(null)
   }
 
   const openAdd = () => {
@@ -191,11 +198,26 @@ export function ApiPage() {
       nameInputRef.current?.focus()
       return
     }
+    const mode: ProxyMode = editForm.proxyMode ?? 'inherit'
+    const trimmedProxy = editForm.proxyUrl?.trim() ?? ''
+    if (mode === 'custom' && trimmedProxy) {
+      const err = validateProxyUrl(trimmedProxy)
+      if (err) {
+        setProxyError(err)
+        return
+      }
+    }
     // 在保存前同步上下文长度（用户可能未触发 blur 直接点了保存）
     const maxContext = contextRawInput.trim()
       ? parseContextInput(contextRawInput)
       : editForm.maxContext
-    const profile = { ...editForm, name, maxContext }
+    const profile: ConnectionProfile = {
+      ...editForm,
+      name,
+      maxContext,
+      proxyMode: mode === 'inherit' ? undefined : mode,
+      proxyUrl: mode === 'custom' ? (trimmedProxy || undefined) : undefined,
+    }
     if (editingId) {
       updateProfile(editingId, profile)
     } else {
@@ -222,6 +244,15 @@ export function ApiPage() {
   }
 
   const handleTest = async () => {
+    const mode: ProxyMode = editForm.proxyMode ?? 'inherit'
+    if (mode === 'custom' && editForm.proxyUrl?.trim()) {
+      const err = validateProxyUrl(editForm.proxyUrl)
+      if (err) {
+        setProxyError(err)
+        setTestResult({ success: false, error: err })
+        return
+      }
+    }
     setTesting(true)
     setTestResult(null)
     try {
@@ -230,6 +261,7 @@ export function ApiPage() {
         apiKey: editForm.apiKey,
         baseUrl: editForm.baseUrl,
         model: editForm.model || 'gpt-4o-mini',
+        proxyUrl: resolveProfileProxyUrl(editForm, settings.chatProxyUrl) ?? '',
       })
       setTestResult(res)
     } catch (err) {
@@ -413,6 +445,84 @@ export function ApiPage() {
     </div>
   )
 
+  function renderProxyField() {
+    const mode: ProxyMode = editForm.proxyMode ?? 'inherit'
+    const globalProxyDisplay = sanitizeProxyUrl(settings.chatProxyUrl)
+    const liveProxyErr = mode === 'custom' ? (proxyError ?? validateProxyUrl(editForm.proxyUrl)) : null
+    const options: Array<{ value: ProxyMode; label: string }> = [
+      { value: 'inherit', label: '跟随全局' },
+      { value: 'direct', label: '强制直连' },
+      { value: 'custom', label: '自定义代理' },
+    ]
+    return (
+      <div>
+        <label className="label">代理设置</label>
+        <div className="flex flex-wrap gap-1.5">
+          {options.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              aria-pressed={mode === opt.value}
+              onClick={() => {
+                setProxyError(null)
+                setEditForm((f) => ({
+                  ...f,
+                  proxyMode: opt.value === 'inherit' ? undefined : opt.value,
+                  ...(opt.value !== 'custom' ? { proxyUrl: undefined } : {}),
+                }))
+              }}
+              className={cn(
+                'px-2.5 py-1 rounded text-xs border transition-colors',
+                mode === opt.value
+                  ? 'border-tavern-accent bg-tavern-accent-soft text-tavern-accent'
+                  : 'border-tavern-border-soft bg-tavern-bg-soft text-tavern-text-soft hover:border-tavern-border',
+              )}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+        {mode === 'custom' ? (
+          <div className="mt-2">
+            <input
+              type="text"
+              aria-label="自定义代理地址"
+              aria-invalid={Boolean(liveProxyErr)}
+              className={cn(
+                'input w-full text-xs font-mono',
+                liveProxyErr && 'border-tavern-danger focus:border-tavern-danger',
+              )}
+              value={editForm.proxyUrl ?? ''}
+              onChange={(e) => {
+                const value = e.target.value
+                setEditForm((f) => ({ ...f, proxyUrl: value }))
+                setProxyError(null)
+              }}
+              placeholder="http://127.0.0.1:7890 或 socks5://127.0.0.1:1080"
+            />
+            {liveProxyErr ? (
+              <p role="alert" className="mt-1.5 text-xs text-tavern-danger">
+                {liveProxyErr}
+              </p>
+            ) : (
+              <p className="text-xs text-tavern-text-muted mt-1.5">
+                支持 http://、https://、socks5://，留空则按直连处理
+              </p>
+            )}
+          </div>
+        ) : (
+          <p className="text-xs text-tavern-text-muted mt-1.5">
+            {mode === 'direct'
+              ? '此连接始终直连，忽略「设置 → 网络」中的全局对话 API 代理'
+              : globalProxyDisplay
+                ? `将使用全局对话 API 代理：${globalProxyDisplay}（本地地址自动直连）`
+                : '当前未配置全局对话 API 代理，将直连；可在「设置 → 网络」配置全局代理'}
+          </p>
+        )}
+      </div>
+    )
+  }
+
   function renderChatProfiles() {
     return (
       <>
@@ -476,6 +586,7 @@ export function ApiPage() {
                       <div className="text-sm font-medium text-tavern-text truncate">{p.name}</div>
                       <div className="text-xs text-tavern-text-muted">
                         {providerLabel(p.provider)}{p.model ? ` · ${p.model}` : ''}
+                        {p.proxyMode === 'direct' ? ' · 直连' : p.proxyMode === 'custom' && p.proxyUrl?.trim() ? ' · 自定义代理' : ''}
                       </div>
                     </div>
                   </div>
@@ -643,6 +754,8 @@ export function ApiPage() {
                           支持 128K / 1M 简写。GPT-4o-mini: 128K, Claude: 200K, Gemini Flash: 1M
                         </p>
                       </div>
+
+                      {renderProxyField()}
 
                       <div className="flex items-center gap-2">
                         <button onClick={handleTest} disabled={testing} className="btn-secondary text-xs">
@@ -845,6 +958,8 @@ export function ApiPage() {
                         placeholder="例如 128K、200K、1M"
                       />
                     </div>
+
+                    {renderProxyField()}
 
                     <div className="flex items-center gap-2">
                       <button onClick={handleTest} disabled={testing} className="btn-secondary text-xs">

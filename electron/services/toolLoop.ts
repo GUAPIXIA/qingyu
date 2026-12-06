@@ -7,6 +7,7 @@
 import type { AICompletion, ChatParams } from '../../shared/types'
 import { mcpManager } from '../mcp/manager'
 import { getAdapter } from './ai'
+import { resolveEffectiveChatProxyUrl } from './proxyFetch'
 import { createLogger } from './logger'
 import { requestToolPermission } from '../mcp/toolPermission'
 
@@ -48,6 +49,10 @@ export async function chatWithTools(
   signal?: AbortSignal,
 ): Promise<AICompletion> {
   const adapter = getAdapter(params.provider)
+  const effectiveProxyUrl = resolveEffectiveChatProxyUrl(params.proxyUrl, {
+    provider: params.provider,
+    baseUrl: params.baseUrl,
+  })
   const tools = mcpManager.getAllTools()
 
   // 构造 OpenAI 格式的 tools
@@ -87,6 +92,7 @@ export async function chatWithTools(
 
     const roundParams: ChatParams = {
       ...params,
+      ...(effectiveProxyUrl ? { proxyUrl: effectiveProxyUrl } : {}),
       tools: openaiTools,
       toolChoice: 'auto',
       messages,

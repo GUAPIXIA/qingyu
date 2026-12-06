@@ -19,6 +19,7 @@ import { STREAM_THROTTLE_MS, SEMANTIC_SCAN_MAX_TOKENS, STREAM_IDLE_TIMEOUT_MS, D
 import { buildLorebookRevisionCorpus, buildSemanticCacheKey, friendlyError, semanticCacheGet, semanticCacheSet } from '../../store/chatUtils'
 import { resolveVisionModel } from '../../utils/visionModel'
 import { memoryFactsToTexts } from '../../../shared/chat-core/memory'
+import { l2Normalize } from '../../../shared/chat-core/vector'
 import type { GroupChatState, GroupStoreGet, GroupStoreSet } from './groupChatTypes'
 import { resolveNarrativeMode } from '../../../shared/narrativeMode'
 import { enabledProfileOverride, formatRequestBudgetRisk } from '../../../shared/modelOutputProfile'
@@ -110,6 +111,16 @@ async function fetchGroupSemanticLoreHits(get: GroupStoreGet, set: GroupStoreSet
   })()
   if (!scanText.trim()) return clear()
 
+  // 双查询（改动 B）：末条用户消息独立嵌入，与窗口查询按条目 max 融合（与单聊同口径）
+  const lastUserMessage = (() => {
+    const msgs = get().messages
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      const m = msgs[i] as GroupMessage
+      if (m.characterId === '__user__' && m.content?.trim()) return m.content.trim()
+    }
+    return ''
+  })()
+
   // 缓存：同一轮对话扫描文本不变时复用命中（省嵌入 API 调用）
   const cacheKey = buildSemanticCacheKey({
     scope: 'group-lore',
@@ -118,8 +129,9 @@ async function fetchGroupSemanticLoreHits(get: GroupStoreGet, set: GroupStoreSet
     provider: st.provider,
     baseUrl: st.baseUrl,
     model: st.model,
-    threshold: st.thresholdMode === 'manual' ? st.threshold : undefined,
     maxResults: st.maxResults,
+    queryMode: 'dual-v1',
+    secondaryQuery: lastUserMessage || undefined,
   })
   const cached = semanticCacheGet<BudgetLoreItem[]>(cacheKey)
   if (cached) {
@@ -137,8 +149,8 @@ async function fetchGroupSemanticLoreHits(get: GroupStoreGet, set: GroupStoreSet
         model: st.model,
         apiKey: st.apiKey ?? '',
       },
-      threshold: st.thresholdMode === 'manual' ? st.threshold : undefined,
       maxResults: st.maxResults,
+      secondaryQuery: lastUserMessage || undefined,
     })
     const items: BudgetLoreItem[] = (hits ?? []).map((h) => ({
       content: replaceVariables(h.content, settings.userName, charName || '角色'),
@@ -192,7 +204,6 @@ async function fetchGroupSemanticFacts(get: GroupStoreGet, set: GroupStoreSet): 
     provider: st.provider,
     baseUrl: st.baseUrl,
     model: st.model,
-    threshold: st.thresholdMode === 'manual' ? st.threshold : undefined,
     maxResults: st.maxResults,
   })
   const cached = semanticCacheGet<import('../../../shared/domain/semanticFacts').FactSearchHit[]>(cacheKey)
@@ -212,7 +223,6 @@ async function fetchGroupSemanticFacts(get: GroupStoreGet, set: GroupStoreSet): 
         model: st.model,
         apiKey: st.apiKey ?? '',
       },
-      threshold: st.thresholdMode === 'manual' ? st.threshold : undefined,
       maxResults: st.maxResults ?? 3,
     })
     const scoredHits = (hits ?? []).map((hit, index) => typeof hit === 'string'
@@ -246,8 +256,9 @@ export async function vectorizeGroupSessionFacts(
       apiKey: st.apiKey ?? '',
     }, factTexts)
     if (vectors.length === factTexts.length) {
+      // P5：存前统一 L2 归一化（与单聊 vectorizeSessionFacts 同口径）
       await window.api.group.updateSession(groupId, sessionId, {
-        factsVectors: vectors,
+        factsVectors: vectors.map((vector) => l2Normalize(vector)),
         factsVectorVersion: memoryVersion,
       })
     }
@@ -690,6 +701,7 @@ export async function streamGroupAI(
         provider: vision?.provider ?? profile.provider,
         apiKey: vision?.apiKey ?? profile.apiKey,
         baseUrl: vision?.baseUrl ?? profile.baseUrl,
+        ...(!vision && profile.proxyUrl !== undefined ? { proxyUrl: profile.proxyUrl } : {}),
         temperature: preset?.temperature ?? 0.8,
         topP: preset?.topP ?? 0.95,
         maxTokens: requestPlan.requestMaxTokens,
@@ -1104,6 +1116,7 @@ export async function streamGroupAIFree(
         provider: vision?.provider ?? profile.provider,
         apiKey: vision?.apiKey ?? profile.apiKey,
         baseUrl: vision?.baseUrl ?? profile.baseUrl,
+        ...(!vision && profile.proxyUrl !== undefined ? { proxyUrl: profile.proxyUrl } : {}),
         temperature: preset?.temperature ?? 0.8,
         topP: preset?.topP ?? 0.95,
         maxTokens: requestPlan.requestMaxTokens,

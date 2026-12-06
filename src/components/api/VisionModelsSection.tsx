@@ -103,11 +103,13 @@ export function VisionModelsSection() {
     try {
       const profile = useSettingsStore.getState().getActiveProfile()
       const type = ((form.provider?.trim() as ProviderType) || profile?.provider || 'openai') as ProviderType
+      const usesProfileEndpoint = !form.baseUrl?.trim()
       const res = await window.api.ai.testConnection({
         type,
         apiKey: form.apiKey?.trim() || profile?.apiKey || '',
         baseUrl: form.baseUrl?.trim() || profile?.baseUrl || '',
         model: form.model.trim() || 'gpt-4o-mini',
+        ...(usesProfileEndpoint && profile?.proxyUrl !== undefined ? { proxyUrl: profile.proxyUrl } : {}),
       })
       setTestResult(res)
     } catch (err) {

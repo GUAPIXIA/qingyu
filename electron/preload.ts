@@ -37,7 +37,7 @@ const aiApi: AIAPI = {
   },
   chat: (params) => ipcRenderer.invoke('ai:chat', params),
   cancelChat: (requestId, reason) => ipcRenderer.invoke('ai:cancel', requestId, reason),  testConnection: (config) => ipcRenderer.invoke('ai:testConnection', config),
-  listModels: (provider, baseUrl, apiKey) => ipcRenderer.invoke('ai:listModels', provider, baseUrl, apiKey),
+  listModels: (provider, baseUrl, apiKey, proxyUrl) => ipcRenderer.invoke('ai:listModels', provider, baseUrl, apiKey, proxyUrl),
   countTokens: (text, model) => ipcRenderer.invoke('ai:countTokens', text, model),
   countMessagesTokens: (messages, model) => ipcRenderer.invoke('ai:countMessagesTokens', messages, model),
   compressLorebook: (payload) => ipcRenderer.invoke('ai:compressLorebook', payload),
