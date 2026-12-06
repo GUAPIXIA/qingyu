@@ -1,7 +1,7 @@
 {
   "name": "qingyu",
   "private": true,
-  "version": "0.23.0",
+  "version": "0.24.0",
   "type": "module",
   "description": "轻语 - 轻量级 AI 角色扮演客户端",
   "author": "QingYu",
@@ -31,6 +31,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "eval:retrieval": "tsx scripts/eval-retrieval.ts",
     "version:status": "node scripts/version.mjs status",
     "release:notes": "node scripts/release-notes.mjs",
     "version:patch": "node scripts/version.mjs patch",
@@ -99,6 +100,12 @@
     "directories": {
       "output": "release-v2"
     },
+    "extraResources": [
+      {
+        "from": "resources/models",
+        "to": "models"
+      }
+    ],
     "files": [
       "dist/**/*",
       "dist-electron/**/*",

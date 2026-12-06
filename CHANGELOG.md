@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-06
+
+### 新增（对话 API 代理配置、单连接覆盖与不可达自动回退直连）
+
+- **全局与单连接双层代理配置**：新增 `shared/proxy.ts` 与 `Settings.chatProxyUrl` / `Settings.chatProxyFallbackDirect`、`ConnectionProfile.proxyMode`（`inherit` / `direct` / `custom`）及 `proxyUrl`；支持 `http://`、`https://`、`socks5://`（含 `socks5h://` 及用户名密码认证与日志脱敏），本地环回地址（`localhost` / `127.0.0.0/8` / `::1` / `0.0.0.0`）自动绕过代理直连。
+- **主进程代理转发与安全前置回退**：新增 `electron/services/proxyFetch.ts`，接入全部对话适配器（OpenAI 兼容 / Claude / Gemini / Ollama）、`ai.ts`、`toolLoop.ts`、`preload.ts` 及聊天/群聊/测试连接/拉取模型/辅助调用；完整支持 SSE/NDJSON 实时流式输出、`gzip`/`deflate`/`br` 解压、3xx 重定向与 `AbortSignal` 取消。开启「代理不可达时自动回退直连」（默认开）时，仅在连接代理端口失败且请求尚未发往上游前自动回退直连，绝不在请求发出后重试，避免重复计费。
+- **设置页与模型页 UI 对齐**：「设置 → 网络」重排为与「显示与行为」一致的等高双栏卡片（「对话 API 代理」与「封面下载代理」并列，含状态胶囊、实时格式校验与回退开关）；「模型 → 对话 API」连接表单新增 `跟随全局 / 强制直连 / 自定义代理` 切换，点击「测试连接」即时生效；通用 `Toggle` 补充 `shrink-0`。
+- **契约与测试**：`AIAPI.listModels` 新增可选 `proxyUrl` 参数并刷新 PC Agent 目录与能力矩阵；新增 `shared/__tests__/proxy.test.ts` 与 `electron/services/__tests__/proxyFetch.test.ts`（含本地 Mock HTTP / CONNECT / SOCKS5 代理、流式中止、防重复计费与回退测试），并扩充 `chatConnection`、`ai`、`SettingsPage`、`ApiPage` 用例。
+
 ### 新增（主题切换圆形扩散动画）
 
 - **圆形扩散过渡**：新增 `src/lib/themeTransition.ts`，接入原生 `document.startViewTransition`，对 `::view-transition-new(root)` 执行 `400ms` `ease-out` 的圆形 `clip-path` 展开动画（终点半径取圆心到视口四角的最大欧氏距离）；鼠标点击以点击位置为圆心，键盘触发以按钮中心为圆心；关闭默认交叉淡入淡出与 `plus-lighter` 混合，过渡期间通过 `html.theme-transitioning` 临时屏蔽元素 `transition` 避免局部滞后或重影。
@@ -13,6 +22,21 @@
 - **标题栏与侧栏收起态**：`WindowCaption` 左上角调整为「`18×18` 品牌图标 + `12px` 轻语」固定左对齐（`padding-left: 14px`），不随侧栏收起/展开跳动；`Sidebar` 收起态底部保持垂直排布并统一「设置 / 展开侧栏」为 `h-9` 与 `18px` 图标，增加底部留白（`pb-3.5`）避免状态绿点贴底堆积。
 - **统一原生下拉展开样式**：在 `src/index.css` 基于 `appearance: base-select` 与 `::picker(select)` 统一定制全站 `<select>` 弹出面板（圆角卡片、主题高亮与 `✓` 标记、细线箭头旋转动效、明暗 `color-scheme` 修正并兼容 `appearance-none` 自定义箭头）。
 - **页面细节打磨**：收紧设置页顶栏分区标签间距并隐藏横向滚动条（`900×600` 最小窗口完整平铺无截断），状态胶囊改用语义主题变量（`.status-pill--*`）；统一全站 `input[type='range']` 滑动条与 `input[type='checkbox']` 复选框样式；对齐角色管理页顶栏/筛选栏控件高度（`38px`）与 `rounded-lg` 圆角；全球滚动条收细为 `6px`；适当压深浅色模式下 6 套主题强调色以提升白底可读性。
+
+### 变更（世界书智能匹配零配置收敛）
+
+- **默认开启 + 内置默认模型**：`semanticTrigger.enabled` 默认 true；设置迁移 v5→v6 仅认 `lexical` 为显式关闭，其余旧配置一律开启并映射 auto（远程 embeddings 绑定原值保留）。安装包内置 bge-small-zh-v1.5 签名离线包（+24.5MB），首启主进程静默备齐，准备期间聊天词法兜底不阻塞。迁移用户首进设置页给一条可关闭提示「智能匹配已默认开启，可在设置中关闭」（一次性，显式关闭用户不提示）。
+- **设置主视图收敛**：「智能匹配」卡仅一个开关 + 一行状态（已关闭/准备中/已就绪/组件异常+点击修复）；向量来源、本地模型管理、自动索引等下沉「高级」折叠；相似度阈值固定按模型评测值自动校准，手动滑杆退场。
+- **世界书页全自动化**：手动「生成语义索引」「批量启用语义」弹窗、未索引/过期/格式升级三类警告与进度条/取消 UI 退场；改被动状态行（更新中…/智能匹配已就绪·已索引 N 条）；未索引书与 v1 索引首开静默自动建立/升级；纯关键词书被动提示「当前条目仅关键词匹配，智能匹配不参与」，不再报工程词错误；「生成中文触发词」「AI 扩词」归并「AI 辅助」折叠。
+- **措辞收敛**：用户面统一「智能匹配/世界书智能匹配」，向量/嵌入/索引/提供方等工程词仅高级区露出。
+- **测试**：改写 migration（v6 + v5→v6 用例含迁移提示标记）、ApiPage（含 A4 toast 一次性消费）、LorebookPage（零配置四用例）、SemanticRetrievalSection（八用例）；新增断网全新安装服务级 E2E（`zeroConfigOfflineE2E.test.ts`：内置包静默备齐→真实 ONNX 建索引→语义命中，断言零设置零网络）；tsc/lint/gates/contracts/docs-index 全绿。实施记录见 `docs/方案/语义检索零配置收敛实施方案-2026-11-24.md` §12。
+
+### 修复（对话页角色切换器排序与角色卡页面不一致）
+
+- **现象**：角色卡页面把排序切成「创建时间」后，对话页顶栏的角色切换下拉仍按「最近更新」排列——同一份角色列表在两个入口顺序不同，切换角色时找不到预期位置。
+- **根因**：排序规则只写在 `CharactersPage` 内部；`ChatHeader` 的角色下拉直接遍历 store 里的 `characters`（置顶 + `updatedAt` 倒序），没有读取角色卡页面的排序偏好，因此用户改了排序只影响角色卡页面。
+- **修复**：新增 `src/lib/characterOrder.ts` 抽出共用规则（置顶优先，其后 `updatedAt` / `createdAt` / `name`），排序键沿用角色卡页面持久化的 `characters-sort-key`；角色卡页面改为调用 `sortCharactersForDisplay()`，对话页角色切换器用 `readCharacterSortKey()` + 同一函数排序，两处顺序从此一致。
+- **测试**：新增 `src/lib/__tests__/characterOrder.test.ts`（默认/脏值回退、置顶优先、三种排序键、不修改入参）；`ChatHeader.test.tsx` 增补「角色切换下拉沿用角色卡页面排序（置顶 + 持久化排序键）」用例。
 
 ## [0.23.0] - 2026-11-17
 
