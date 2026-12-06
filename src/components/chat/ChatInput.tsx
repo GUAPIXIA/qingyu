@@ -407,7 +407,7 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
             }
             disabled={disabled || isStreaming || isSpatialPreparing}
             rows={1}
-            className="w-full resize-none border-none bg-transparent py-1.5 pr-1 text-sm leading-6 text-tavern-text shadow-none outline-none placeholder:text-tavern-text-muted/70 focus:ring-0"
+            className="w-full resize-none border-none bg-transparent pt-[7.5px] pb-[4.5px] pr-1 text-sm leading-6 text-tavern-text shadow-none outline-none placeholder:text-tavern-text-muted/70 focus:ring-0"
             style={{ minHeight: '36px', maxHeight: '200px' }}
           />
         </div>

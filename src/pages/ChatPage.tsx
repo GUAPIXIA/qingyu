@@ -123,6 +123,12 @@ export function ChatPage() {
   const pendingSessionCallbackRef = useRef<(() => void) | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const virtuosoRef = useRef<VirtuosoHandle>(null)
+  // 自动滚动「粘性跟随」：流式开始后开启，用户主动上滚阅读历史时关闭，回到底部时恢复。
+  // 旧逻辑只在 isStreaming 期间滚动，但收尾正文/操作栏/续写按钮/方向卡片都在流式结束后
+  // 才渲染增高，followOutput 又只响应「新增条目」，导致回复尾部被顶出视口需手动下滚。
+  const followOutputRef = useRef(false)
+  const scrollerElRef = useRef<HTMLElement | null>(null)
+  const lastScrollTopRef = useRef(0)
   // 悬浮输入区：顶部/底部工具条改为覆盖层后，需要把输入区高度补进消息列表底部余量，
   // 否则最后一条消息会被悬浮胶囊盖住。用 ResizeObserver 跟随输入区高度（引用条/快捷回复会变高）。
   const [composerEl, setComposerEl] = useState<HTMLDivElement | null>(null)
@@ -140,6 +146,8 @@ export function ChatPage() {
     key: currentCharacter && currentSessionId ? chatScrollKey(currentCharacter.id, currentSessionId) : null,
     ready: !messagesLoading,
   })
+  // 稳定回调单独取出：供自动滚动 effect 作依赖（scrollMemory 对象每次渲染都是新引用）
+  const { isRestoring } = scrollMemory
   // 背景图片拖拽状态
   const [isDraggingBg, setIsDraggingBg] = useState(false)
   const bgImgRef = useRef<HTMLImageElement>(null)
@@ -245,13 +253,31 @@ export function ChatPage() {
   // 加载 persona 列表
   useEffect(() => { loadPersonas() }, [loadPersonas])
 
-  // 流式输出时自动滚动到底部：每次内容更新都锁定最后一行
+  // 会话切换重置粘性跟随：滚动记忆恢复历史位置优先，避免把上一会话的跟随状态带进来
   useEffect(() => {
-    if (!isStreaming || !settings.autoScroll) return
-    requestAnimationFrame(() => {
-      virtuosoRef.current?.scrollToIndex({ index: messages.length - 1, align: 'end', behavior: 'auto' })
-    })
-  }, [messages, isStreaming, settings.autoScroll])
+    followOutputRef.current = false
+  }, [currentSessionId])
+
+  // 自动滚动到底部（粘性跟随）：
+  // - 流式期间每次内容更新都锁定底部；
+  // - 流式结束后持续跟随，直到用户主动上滚。收尾正文、操作栏、续写按钮、方向卡片
+  //   都在 isStreaming=false 之后陆续渲染增高，followOutput 只响应新增条目，
+  //   覆盖不到这些增高，必须显式补滚，否则回复尾部会被顶出视口。
+  useEffect(() => {
+    if (!settings.autoScroll) return
+    if (isStreaming) followOutputRef.current = true
+    if (!followOutputRef.current || messages.length === 0) return
+    if (isRestoring()) return
+    // 用 setTimeout 而非 rAF：窗口在后台/被遮挡时 rAF 会被 Chromium 节流不触发，
+    // 导致流式期间与收尾都不补滚。setTimeout 在前后台都会执行。
+    // 直接读原生 scrollHeight（强制布局，含最新气泡与底栏预留）并滚到真实底部，
+    // 不依赖 Virtuoso 内部尺寸树（后台时 ResizeObserver 可能尚未测量新条目）。
+    const id = setTimeout(() => {
+      const el = scrollerElRef.current
+      if (el) el.scrollTop = el.scrollHeight
+    }, 40)
+    return () => clearTimeout(id)
+  }, [messages, isStreaming, settings.autoScroll, composerHeight, isRestoring])
 
   // 全局键盘快捷键事件监听
   useEffect(() => {
@@ -676,11 +702,31 @@ export function ChatPage() {
             className="h-full"
             // UEX-P2-12：有滚动记忆时恢复顶位索引；新会话（无记录）保持现状（999999 = 默认到底）
             initialTopMostItemIndex={scrollMemory.initialTopMostItemIndex}
-            // UEX-P2-12：恢复窗口内临时关闭自动到底（仅恢复历史位置）；之后新消息行为保持现状
-            followOutput={(isAtBottom) =>
-              scrollMemory.isRestoring() ? false : isAtBottom && settings.autoScroll ? 'smooth' : false
-            }
-            scrollerRef={scrollMemory.scrollerRef}
+            // UEX-P2-12：恢复窗口内临时关闭自动到底（仅恢复历史位置）；
+            // 粘性跟随激活时（流式中/刚结束且用户未上滚）新增条目同样跟随到底
+            followOutput={(isAtBottom) => {
+              if (scrollMemory.isRestoring() || !settings.autoScroll) return false
+              if (followOutputRef.current) return 'auto'
+              return isAtBottom ? 'smooth' : false
+            }}
+            // 粘性跟随开关：回到底部 → 开启；主动上滚（scrollTop 减小）→ 关闭。
+            // 内容增高顶离底部时 scrollTop 不变，不取消跟随；流式中保持强制锁定底部。
+            atBottomStateChange={(atBottom) => {
+              const scrollTop = scrollerElRef.current?.scrollTop ?? 0
+              if (!scrollMemory.isRestoring()) {
+                if (atBottom) {
+                  followOutputRef.current = true
+                } else if (!isStreaming && scrollTop < lastScrollTopRef.current - 1) {
+                  followOutputRef.current = false
+                }
+              }
+              lastScrollTopRef.current = scrollTop
+            }}
+            scrollerRef={(el) => {
+              scrollerElRef.current = (el as HTMLElement | null) ?? null
+              lastScrollTopRef.current = 0
+              scrollMemory.scrollerRef(el)
+            }}
             rangeChanged={scrollMemory.onRangeChanged}
             computeItemKey={(_, msg) => msg.id}
             itemContent={(index, msg) => {

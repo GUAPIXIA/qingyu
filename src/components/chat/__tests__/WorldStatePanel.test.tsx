@@ -36,6 +36,25 @@ describe('WorldStatePanel', () => {
     expect(trigger.className).toContain('text-tavern-text-soft')
   })
 
+  it('小窗下面板居中于触发按钮下方展开，高度上限预留顶栏与底部留白', () => {
+    const { getByRole } = render(
+      <WorldStatePanel
+        open
+        onToggle={() => {}}
+        session={{ id: 's1', memoryEnabled: true }}
+        onSaveWorldState={() => {}}
+        isStreaming={false}
+      />,
+    )
+
+    // 居中展开：900×600 小窗下左右均有余量，不会顶出窗口边缘被裁切
+    const dialog = getByRole('dialog', { name: '世界状态' })
+    expect(dialog.className).toContain('left-1/2')
+    expect(dialog.className).toContain('-translate-x-1/2')
+    expect(dialog.className).not.toMatch(/(^|\s)(left-0|right-0)(\s|$)/)
+    expect(dialog.className).toContain('max-h-[calc(100vh-7rem)]')
+  })
+
   it('编辑并保存世界状态', async () => {
     const onSaveWorldState = vi.fn().mockResolvedValue(undefined)
     const { getByLabelText, getByRole } = render(

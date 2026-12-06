@@ -85,10 +85,13 @@ export function WorldStatePanel({
       {open && (
         <>
           <div className="fixed inset-0 z-10 bg-black/10" onClick={onToggle} aria-hidden="true" />
+          {/* 面板水平居中于触发按钮下方（left-1/2 + -translate-x-1/2）：按钮位于顶栏中部，
+              居中展开在 900×600 小窗下左右都留有余量，不会顶出窗口边缘被裁切。
+              高度上限扣除标题栏+悬浮顶栏+底部留白（约 7rem），避免小窗下纵向溢出。 */}
           <div
             role="dialog"
             aria-label="世界状态"
-            className="absolute left-0 top-full z-20 mt-2 flex max-h-[calc(100vh-5rem)] w-[min(26rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-2xl border border-tavern-border bg-tavern-bg-card text-sm shadow-2xl"
+            className="absolute left-1/2 top-full z-20 mt-2 flex max-h-[calc(100vh-7rem)] w-[min(26rem,calc(100vw-1rem))] -translate-x-1/2 flex-col overflow-hidden rounded-2xl border border-tavern-border bg-tavern-bg-card text-sm shadow-2xl"
           >
             <div className="flex items-start justify-between gap-3 border-b border-tavern-border-soft bg-gradient-to-r from-tavern-accent-soft/80 to-transparent px-4 py-3.5">
               <div className="flex items-center gap-3">

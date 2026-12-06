@@ -28,6 +28,7 @@ const character: Character = {
 
 describe('ChatHeader', () => {
   beforeEach(() => {
+    localStorage.clear()
     useChatStore.setState({ sessions: [], currentSessionId: null })
     useCharacterStore.setState({ characters: [character], currentCharacter: character })
     usePersonaStore.setState({ personas: [], loaded: true })
@@ -132,6 +133,39 @@ describe('ChatHeader', () => {
     expect(screen.getByTitle('切换对话').className).toContain('session-control')
     expect(screen.getByTitle('新建会话').className).toContain('session-control')
     expect(screen.getByRole('button', { name: '长记忆设置' }).className).toContain('session-control')
+  })
+
+  it('角色切换下拉沿用角色卡页面的排序（置顶优先 + 持久化排序键）', () => {
+    // 角色卡页面已把排序切到「创建时间」：切换器必须跟它一致，而不是按 updatedAt 排
+    localStorage.setItem('characters-sort-key', JSON.stringify('createdAt'))
+    const alpha: Character = { ...character, id: 'a', name: 'Alpha', createdAt: 300, updatedAt: 100 }
+    const beta: Character = { ...character, id: 'b', name: 'Beta', createdAt: 100, updatedAt: 300 }
+    const pinned: Character = { ...character, id: 'p', name: 'Pinned', pinned: true, createdAt: 1, updatedAt: 1 }
+    useCharacterStore.setState({ characters: [beta, alpha, pinned], currentCharacter: alpha })
+
+    render(
+      <MemoryRouter>
+        <ChatHeader
+          currentCharacter={alpha}
+          isStreaming={false}
+          totalChars={0}
+          showQuickSettings={false}
+          onShowQuickSettings={vi.fn()}
+          onCreateSession={vi.fn()}
+          showSpatialBoard={false}
+          onShowSpatialBoard={vi.fn()}
+        />
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /Alpha/ }))
+
+    const entries = Array.from(document.querySelectorAll('.dropdown-pop button')).map((el) => el.textContent ?? '')
+    // 3 张角色卡 + 「管理角色」入口
+    expect(entries).toHaveLength(4)
+    expect(entries[0]).toContain('Pinned')
+    expect(entries[1]).toContain('Alpha')
+    expect(entries[2]).toContain('Beta')
   })
 
   it('全局叙事下身份切换器显示旁白标识而非所选身份', () => {

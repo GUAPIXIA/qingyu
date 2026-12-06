@@ -20,8 +20,11 @@ import type { Character, ConnectionProfile, Message } from '../../../shared/type
 // jsdom 无布局测量，Virtuoso 虚拟列表不会渲染 itemContent；mock 为普通列表
 // UEX-P2-12：mock 附带假滚动容器（可读写 scrollTop、固定 scrollHeight/clientHeight），
 // 并透出每次渲染的 props（含 initialTopMostItemIndex / rangeChanged），供滚动记忆用例驱动
+// 自动滚动用例：mock 透出 scrollToIndex / autoscrollToBottom 间谍，供断言补滚行为
 const virtuosoMock = vi.hoisted(() => ({
   renders: [] as Array<Record<string, any>>,
+  scrollToIndex: vi.fn(),
+  autoscrollToBottom: vi.fn(),
 }))
 
 vi.mock('react-virtuoso', () => {
@@ -30,8 +33,12 @@ vi.mock('react-virtuoso', () => {
     itemContent: (i: number, item: unknown) => React.ReactNode
     components?: { Footer?: React.ComponentType }
     scrollerRef?: (el: unknown) => void
-  }, _ref: React.ForwardedRef<HTMLDivElement>) => {
+  }, ref: React.ForwardedRef<unknown>) => {
     virtuosoMock.renders.push(props as Record<string, any>)
+    React.useImperativeHandle(ref, () => ({
+      scrollToIndex: virtuosoMock.scrollToIndex,
+      autoscrollToBottom: virtuosoMock.autoscrollToBottom,
+    }), [])
     const Footer = props.components?.Footer
     const scrollerElRef = React.useRef<HTMLDivElement>(null)
     React.useEffect(() => {
@@ -374,5 +381,141 @@ describe('ChatPage 滚动记忆（UEX-P2-12）', () => {
     await waitFor(() => expect(useChatStore.getState().messages).toHaveLength(6))
     const props = virtuosoMock.renders[virtuosoMock.renders.length - 1]
     expect(props.initialTopMostItemIndex).toBe(999999)
+  })
+})
+
+describe('ChatPage 自动滚动（粘性跟随）', () => {
+  type FakeScroller = HTMLElement & { scrollTop: number }
+
+  // 假滚动容器 scrollHeight=3000；effect 直接写 scrollTop=scrollHeight，故到底即 3000
+  const BOTTOM = 3000
+
+  // effect 用 setTimeout(40ms) 补滚（前后台都触发），这里用真实计时器等待其执行
+  function settle() {
+    return act(async () => { await new Promise(r => setTimeout(r, 80)) })
+  }
+
+  function makePairMessages(): Message[] {
+    return [
+      { id: 'u1', sessionId: 's1', characterId: 'char-1', role: 'user', content: '你好', images: [], isEditing: false, timestamp: 1 },
+      { id: 'a1', sessionId: 's1', characterId: 'char-1', role: 'assistant', content: '流式中的半截回复', images: [], isEditing: false, timestamp: 2 },
+    ]
+  }
+
+  /** 渲染并等待会话消息加载完成（走真实 loadSessions → loadMessages 链路） */
+  async function renderWithConversation() {
+    setupStores(true, makeCharacter())
+    ;(window.api.chat as any).listSessions = vi.fn().mockResolvedValue([
+      { id: 's1', characterId: 'char-1', title: 't', createdAt: 0, updatedAt: 0 },
+    ])
+    ;(window.api.chat as any).listMessages = vi.fn().mockResolvedValue(makePairMessages())
+    renderPage()
+    await waitFor(() => expect(useChatStore.getState().messages).toHaveLength(2))
+    return screen.getByTestId('virtuoso-mock-scroller') as FakeScroller
+  }
+
+  /** 模拟收尾正文写入（真实管线在 isStreaming=false 之后才落最终内容） */
+  function finalizeReply() {
+    act(() => useChatStore.setState(state => ({
+      messages: state.messages.map(m => m.id === 'a1'
+        ? { ...m, content: '收尾后的完整回复：比流式最后一次 flush 更长，且气泡下方还会渲染操作栏与续写按钮' }
+        : m),
+    })))
+  }
+
+  function latestProps() {
+    return virtuosoMock.renders[virtuosoMock.renders.length - 1]
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    clearScrollMemory()
+    ;(window.api as any).settings.get = vi.fn().mockResolvedValue(getDefaultSettings())
+    ;(window.api as any).quickReply = {
+      listAll: vi.fn().mockResolvedValue({ global: [], byCharacter: {} }),
+    }
+  })
+
+  it('流式期间锁定底部；结束后收尾内容更新仍自动补滚（回归：无需手动下滚）', async () => {
+    const scroller = await renderWithConversation()
+    act(() => useChatStore.setState({ isStreaming: true }))
+    await settle()
+    expect(scroller.scrollTop).toBe(BOTTOM)
+
+    // 模拟停在非底部，流式结束 + 收尾正文写入后应仍补滚到底
+    scroller.scrollTop = 1234
+    act(() => useChatStore.setState({ isStreaming: false }))
+    finalizeReply()
+    await settle()
+    expect(scroller.scrollTop).toBe(BOTTOM)
+  })
+
+  it('结束后用户上滚阅读历史：后续内容更新不再强制拉回底部', async () => {
+    const scroller = await renderWithConversation()
+    act(() => useChatStore.setState({ isStreaming: true }))
+    await settle()
+    act(() => useChatStore.setState({ isStreaming: false }))
+    await settle()
+
+    // 先到底（建立基线），再主动上滚
+    scroller.scrollTop = 2400
+    act(() => latestProps().atBottomStateChange(true))
+    scroller.scrollTop = 800
+    act(() => latestProps().atBottomStateChange(false))
+
+    finalizeReply()
+    await settle()
+    expect(scroller.scrollTop).toBe(800)
+  })
+
+  it('内容增高顶离底部（scrollTop 不变）不取消跟随，仍补滚到底', async () => {
+    const scroller = await renderWithConversation()
+    act(() => useChatStore.setState({ isStreaming: true }))
+    await settle()
+    act(() => useChatStore.setState({ isStreaming: false }))
+    await settle()
+
+    scroller.scrollTop = 2400
+    act(() => latestProps().atBottomStateChange(true))
+    // 收尾增高：atBottom=false 但 scrollTop 未变（不是用户上滚）
+    act(() => latestProps().atBottomStateChange(false))
+    scroller.scrollTop = 1234
+
+    finalizeReply()
+    await settle()
+    expect(scroller.scrollTop).toBe(BOTTOM)
+  })
+
+  it('上滚后手动回到底部：恢复自动跟随', async () => {
+    const scroller = await renderWithConversation()
+    act(() => useChatStore.setState({ isStreaming: true }))
+    await settle()
+    act(() => useChatStore.setState({ isStreaming: false }))
+    await settle()
+
+    scroller.scrollTop = 2400
+    act(() => latestProps().atBottomStateChange(true))
+    scroller.scrollTop = 800
+    act(() => latestProps().atBottomStateChange(false))
+
+    // 用户重新滚回底部
+    scroller.scrollTop = 2400
+    act(() => latestProps().atBottomStateChange(true))
+    scroller.scrollTop = 1234
+    finalizeReply()
+    await settle()
+    expect(scroller.scrollTop).toBe(BOTTOM)
+  })
+
+  it('关闭自动滚动设置后不强制滚动', async () => {
+    const scroller = await renderWithConversation()
+    act(() => useSettingsStore.setState(state => ({
+      settings: { ...state.settings, autoScroll: false },
+    })))
+    scroller.scrollTop = 1234
+    act(() => useChatStore.setState({ isStreaming: true }))
+    finalizeReply()
+    await settle()
+    expect(scroller.scrollTop).toBe(1234)
   })
 })

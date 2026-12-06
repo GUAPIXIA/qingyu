@@ -502,4 +502,38 @@ describe('ChatInput', () => {
       expect(getByText('预计新增 220–420 字 · 2–3 个自然段')).toBeTruthy()
     })
   })
+
+  describe('发送后焦点归还', () => {
+    it('回复结束后焦点回到输入框，无需再点一次', async () => {
+      const { getByPlaceholderText } = await renderChatInput(<ChatInput character={createCharacter()} />)
+      const input = getByPlaceholderText(/输入消息/) as HTMLTextAreaElement
+      input.focus()
+      expect(document.activeElement).toBe(input)
+
+      act(() => { useChatStore.setState({ isStreaming: true }) })
+      expect(input.disabled).toBe(true)
+      // 模拟浏览器对禁用元素自动失焦：把焦点移到 body
+      document.body.tabIndex = -1
+      document.body.focus()
+      expect(document.activeElement).toBe(document.body)
+
+      act(() => { useChatStore.setState({ isStreaming: false }) })
+      expect(input.disabled).toBe(false)
+      expect(document.activeElement).toBe(input)
+    })
+
+    it('回复结束时若焦点在其它输入控件则不抢夺', async () => {
+      const { getByPlaceholderText } = await renderChatInput(<ChatInput character={createCharacter()} />)
+      const input = getByPlaceholderText(/输入消息/) as HTMLTextAreaElement
+      const other = document.createElement('input')
+      document.body.appendChild(other)
+
+      act(() => { useChatStore.setState({ isStreaming: true }) })
+      other.focus()
+      act(() => { useChatStore.setState({ isStreaming: false }) })
+      expect(document.activeElement).toBe(other)
+      expect(document.activeElement).not.toBe(input)
+      other.remove()
+    })
+  })
 })

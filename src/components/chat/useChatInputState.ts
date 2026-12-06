@@ -161,6 +161,24 @@ export function useChatInputState(
   const activeProfile = getActiveProfile()
   const isConnected = isConnectionConfigured(activeProfile)
 
+  // 发送后 textarea 会因 isStreaming 被 disabled 而失焦；回复结束重新启用时把焦点还回去，
+  // 避免用户必须再点一次输入框才能继续输入/发送。仅当焦点不在其它输入控件/弹窗时才归还，
+  // 不打断用户正在别处输入或操作弹窗。
+  const prevStreamingRef = useRef(isStreaming)
+  useEffect(() => {
+    const wasStreaming = prevStreamingRef.current
+    prevStreamingRef.current = isStreaming
+    if (!(wasStreaming && !isStreaming)) return
+    const el = textareaRef.current
+    if (!el || el.disabled) return
+    const active = document.activeElement as HTMLElement | null
+    const inOtherEntry = !!active && active !== el && active !== document.body &&
+      (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)
+    const inDialog = !!active && active !== document.body && !!active.closest('[role="dialog"]')
+    if (inOtherEntry || inDialog) return
+    el.focus()
+  }, [isStreaming])
+
   // 草稿桥读取最新文本：镜像已在上方声明（setText 同步写入 + effect 兜底）
 
   // 快捷回复按钮：角色/会话切换时刷新

@@ -726,9 +726,15 @@ export const useCharacterCreatorStore = create<CharacterCreatorState>((set, get)
     }
     set({ isSaving: true, error: null })
     try {
+      const store = useCharacterStore.getState()
+      // 草稿的 createdAt 是「草稿建立/恢复」的时间，可能远早于本次保存；
+      // 真正新建角色时创建时间应取保存时刻，否则按创建时间排序会落到中间。
+      // 若草稿 id 已存在（视为更新既有角色），保留原 createdAt。
+      const isNew = !store.characters.some((c) => c.id === draft.id)
       const character: Character = {
         ...draft,
         name: draft.name.trim() || '未命名角色',
+        createdAt: isNew ? Date.now() : draft.createdAt,
         updatedAt: Date.now(),
       }
       if (coverBase64) {
@@ -741,7 +747,6 @@ export const useCharacterCreatorStore = create<CharacterCreatorState>((set, get)
         }
         character.cover = coverBase64
       }
-      const store = useCharacterStore.getState()
       await store.saveCharacter(character)
       await store.loadCharacters()
       store.selectCharacter(character.id)

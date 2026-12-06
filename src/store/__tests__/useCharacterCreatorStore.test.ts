@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { parseExpandResult, buildFieldGeneratePrompt, buildGreetingPrompt, cleanFieldOutput, CHARACTER_EXPAND_PROMPT } from '../useCharacterCreatorStore'
+import { parseExpandResult, buildFieldGeneratePrompt, buildGreetingPrompt, cleanFieldOutput, CHARACTER_EXPAND_PROMPT, useCharacterCreatorStore } from '../useCharacterCreatorStore'
+import { useCharacterStore } from '../useCharacterStore'
 import type { Character } from '../../../shared/types'
 
 const baseDraft = (): Character => ({
@@ -206,5 +207,31 @@ describe('CHARACTER_EXPAND_PROMPT', () => {
     expect(CHARACTER_EXPAND_PROMPT).toContain('"exampleDialog"')
     expect(CHARACTER_EXPAND_PROMPT).toContain('<START>')
     expect(CHARACTER_EXPAND_PROMPT).toContain('{{user}}')
+  })
+})
+
+describe('saveCharacter 创建时间', () => {
+  it('新建角色时 createdAt 取保存时刻，而非旧草稿/恢复草稿的时间', async () => {
+    useCharacterStore.setState({ characters: [] })
+    const stale = Date.now() - 86_400_000
+    useCharacterCreatorStore.setState({
+      draft: { ...baseDraft(), id: 'brand-new', createdAt: stale, updatedAt: stale },
+      coverBase64: null,
+      coverIsThumb: false,
+    })
+    const before = Date.now()
+    const saved = await useCharacterCreatorStore.getState().saveCharacter()
+    expect(saved).not.toBeNull()
+    expect(saved!.createdAt).toBeGreaterThanOrEqual(before)
+    expect(saved!.createdAt).toBeLessThanOrEqual(Date.now())
+  })
+
+  it('草稿 id 已存在时视为更新既有角色，保留原 createdAt', async () => {
+    const existing = { ...baseDraft(), id: 'exist', createdAt: 123, updatedAt: 123 }
+    useCharacterStore.setState({ characters: [existing] })
+    useCharacterCreatorStore.setState({ draft: { ...existing }, coverBase64: null, coverIsThumb: false })
+    const saved = await useCharacterCreatorStore.getState().saveCharacter()
+    expect(saved).not.toBeNull()
+    expect(saved!.createdAt).toBe(123)
   })
 })

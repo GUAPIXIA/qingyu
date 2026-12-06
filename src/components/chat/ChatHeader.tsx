@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronDown, Sliders, Users, UserCircle, Plus, Star, Globe2, Compass } from 'lucide-react'
 import { useChatStore } from '../../store/useChatStore'
@@ -9,6 +9,7 @@ import { usePersonaStore } from '../../store/usePersonaStore'
 import { Dropdown } from '../common/Dropdown'
 import { SessionSwitcher } from '../common/SessionSwitcher'
 import { CharacterAvatar } from '../character/CharacterAvatar'
+import { readCharacterSortKey, sortCharactersForDisplay } from '../../lib/characterOrder'
 import { getDisplayName } from '../../../shared/chat-core/variables'
 import { MemoryPanel } from './MemoryPanel'
 import { TokenUsage } from './TokenUsage'
@@ -57,6 +58,13 @@ export function ChatHeader({
   const getStats = useChatStore((s) => s.getStats)
   const characters = useCharacterStore((s) => s.characters)
   const selectCharacter = useCharacterStore((s) => s.selectCharacter)
+  // 角色切换器复用角色卡页面的排序偏好（排序键由角色卡页面写入 localStorage），
+  // 两处必须是同一顺序，否则同一份角色列表在两个入口看起来不一致。
+  const characterSortKey = readCharacterSortKey()
+  const sortedCharacters = useMemo(
+    () => sortCharactersForDisplay(characters, characterSortKey),
+    [characters, characterSortKey],
+  )
   const settings = useSettingsStore((s) => s.settings)
   const personas = usePersonaStore((s) => s.personas)
   const getPersona = usePersonaStore((s) => s.getPersona)
@@ -117,7 +125,7 @@ export function ChatHeader({
               暂无角色，请先创建
             </div>
           ) : (
-            characters.map((char) => (
+            sortedCharacters.map((char) => (
               <button
                 key={char.id}
                 onClick={() => {
