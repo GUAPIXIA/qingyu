@@ -16,14 +16,12 @@ import {
   Pencil,
   Languages,
   Loader2,
-  Brain,
   CircleCheck,
   CircleAlert,
   Search,
   Sparkles,
   Wand2,
   HeartPulse,
-  X,
 } from 'lucide-react'
 import { ChevronDown, ChevronUp } from 'lucide'
 import { MorphingIcon } from '../components/common/MorphingIcon'
@@ -32,13 +30,14 @@ import { resolveRendererGenerationTaskBudget } from '../store/generationTaskBudg
 import { EditorAssistant } from '../store/editorAssistant'
 import { EditorSuggestions } from '../components/common/EditorSuggestions'
 import type { Lorebook, LoreEntry } from '../../shared/types'
+import { SEMANTIC_LABELS } from '../lib/semanticLabels'
+import { isLoreEntrySemanticEligible } from '../../shared/lorebookEmbedding'
 import { stripAllThinking } from '../../shared/thoughtMarkup'
 import type {
   LorebookFormatChoicePending,
   LorebookImportResult,
   LorebookImportOutcome,
   LorebookKeywordLocalizationSuggestion,
-  LorebookIndexProgress,
 } from '../../shared/ipc-api'
 import type { LorebookHealthReport } from '../../shared/lorebook/health'
 import { LorebookEntryEditor } from './lorebook/LorebookEntryEditor'
@@ -47,7 +46,6 @@ import { LorebookImportReportModal } from './lorebook/LorebookImportReportModal'
 import { LorebookFormatChoiceModal } from './lorebook/LorebookFormatChoiceModal'
 import { LorebookMappingWizardModal } from './lorebook/LorebookMappingWizardModal'
 import { LorebookHealthReportModal } from './lorebook/LorebookHealthReportModal'
-import { LorebookBatchSemanticModal } from './lorebook/LorebookBatchSemanticModal'
 import { appendLocalizedKeywords } from '../utils/lorebookLocalization'
 import { lorebookCache } from '../features/lorebook/lorebookCache'
 import { Toggle } from './lorebook/lorebookComponents'
@@ -77,6 +75,11 @@ function createEntry(): LoreEntry {
   }
 }
 
+/** 世界书可参与智能匹配的条目数（与主进程索引资格同口径：启用+匹配模式含语义+正文非空）。 */
+function countSemanticEligible(book: Lorebook): number {
+  return book.entries.filter(isLoreEntrySemanticEligible).length
+}
+
 export function LorebookPage() {
   const [lorebooks, setLorebooks] = useState<Lorebook[]>([])
   const [selectedId, setSelectedIdState] = useState<string | null>(null)
@@ -100,15 +103,9 @@ export function LorebookPage() {
   /** AI 翻译错误提示（空结果等）——UEX-P2 补2：错误带目标 fieldKey，只渲染到对应条目/字段 */
   const [translateError, setTranslateError] = useState<{ key: string; message: string } | null>(null)
   /** 语义触发：向量索引状态（lorebookId -> 已索引条目数等） */
-  const [indexStatus, setIndexStatus] = useState<Record<string, { indexed: number; model: string; updatedAt: number; stale: number }>>({})
+  const [indexStatus, setIndexStatus] = useState<Record<string, { indexed: number; model: string; updatedAt: number; stale: number; upgradeRequired?: boolean }>>({})
   const [indexingId, setIndexingId] = useState<string | null>(null)
   const [indexError, setIndexError] = useState<string | null>(null)
-  /** UEX-P1-28：语义索引逐条目进度（x/y + 条目名 + 百分比；完成后收起） */
-  const [indexProgress, setIndexProgress] = useState<LorebookIndexProgress | null>(null)
-  /** UEX-P1-28：「取消索引」按钮的瞬时状态（点击后变「正在取消…」并禁用） */
-  const [indexCanceling, setIndexCanceling] = useState(false)
-  /** UEX-P1-28：取消汇总结果条「已取消：已索引 x/y」（手动关闭前不消失） */
-  const [indexCancelResult, setIndexCancelResult] = useState<{ indexed: number; total: number } | null>(null)
   const [bookSearch, setBookSearch] = useState('')
   const [entrySearch, setEntrySearch] = useState('')
   const [keywordLocalizationOpen, setKeywordLocalizationOpen] = useState(false)
@@ -119,8 +116,6 @@ export function LorebookPage() {
   const [mappingWizardOpen, setMappingWizardOpen] = useState(false)
   const [healthReport, setHealthReport] = useState<LorebookHealthReport | 'loading' | null>(null)
   const [operationError, setOperationError] = useState<{ title: string; message: string } | null>(null)
-  const [batchSemanticOpen, setBatchSemanticOpen] = useState(false)
-  const [batchSemanticBusy, setBatchSemanticBusy] = useState(false)
   const [importHelpOpen, setImportHelpOpen] = useState(false)
 
   /** 乐观冲突检测（方案 §10.3）：每本书记录最近一次保存返回的磁盘 revision 作为编辑基准 */
@@ -175,28 +170,16 @@ export function LorebookPage() {
     void refreshIndexStatus(lorebooks.map((l) => l.id))
   }, [lorebooks, refreshIndexStatus])
 
-  // UEX-P1-28：订阅语义索引逐条目进度（渲染时按 indexingId 过滤无关世界书的进度）
-  useEffect(() => {
-    const unbind = window.api.embedding.onIndexProgress?.((progress) => {
-      setIndexProgress(progress)
-    })
-    return () => unbind?.()
-  }, [])
-
-  /** 为当前世界书生成/重建向量索引（UEX-P1-28：逐条目进度 + 可取消） */
+  /** 为当前世界书生成/重建向量索引（零配置收敛 C1：仅自动触发，无手动入口）。 */
   const handleIndexLorebook = async () => {
-    // UEX-P1-28：防重入——索引期间再次触发直接忽略（按钮另有 indexingId 禁用）
+    // 防重入：索引期间再次触发直接忽略
     if (!selected || indexingId) return
     const st = settings.semanticTrigger
-    if (!st) {
-      setIndexError('请先在「模型 → 语义检索」中配置向量来源')
-      return
-    }
+    if (!st?.enabled) return
+    // 纯关键词/全禁用书没有可参与智能匹配的条目：不发起索引，也不报错（被动状态行说明）。
+    if (countSemanticEligible(selected) === 0) return
     setIndexingId(selected.id)
     setIndexError(null)
-    setIndexProgress(null)
-    setIndexCancelResult(null)
-    setIndexCanceling(false)
     try {
       const result = await window.api.embedding.indexLorebook(selected.id, {
         provider: st.provider,
@@ -204,35 +187,31 @@ export function LorebookPage() {
         model: st.model,
         apiKey: st.apiKey ?? '',
       })
-      // UEX-P1-28：完成后收起进度区（「已索引 N 个条目」由 indexStatus 保留展示）
-      setIndexProgress(null)
-      if (result.canceled) {
-        // UEX-P1-28：取消汇总「已取消：已索引 x/y」（已完成条目已保留），手动关闭前不消失
-        setIndexCancelResult({ indexed: result.indexed ?? 0, total: result.total ?? 0 })
-      } else if (!result.ok) {
-        setIndexError(result.error || '索引失败')
-      }
+      if (!result.ok && !result.canceled) setIndexError(result.error || '匹配索引更新失败')
       await refreshIndexStatus([selected.id])
     } catch (e) {
       setIndexError((e as Error).message)
     } finally {
       setIndexingId(null)
-      setIndexCanceling(false)
     }
   }
 
-  /** UEX-P1-28：取消当前索引（主进程侧幂等；已完成条目保留不回滚） */
-  const handleCancelIndex = useCallback(async () => {
-    if (!indexingId) return
-    setIndexCanceling(true)
-    try {
-      // ?. 兼容预览模式最小 mock（无该方法时静默跳过）
-      await window.api.embedding.cancelIndex?.(indexingId)
-    } catch {
-      // 取消请求失败时恢复按钮，允许重试
-      setIndexCanceling(false)
-    }
-  }, [indexingId])
+  /** 零配置收敛 C1：v1 索引静默升级、未索引书首开自动建立；按 书+模型 记忆尝试，避免循环。 */
+  const autoIndexAttemptedRef = useRef(new Set<string>())
+  useEffect(() => {
+    if (!selected || indexingId) return
+    const st = settings.semanticTrigger
+    if (!st?.enabled || settings.localModels?.retrievalMode === 'lexical') return
+    const status = indexStatus[selected.id]
+    if (!status) return
+    const needs = status.upgradeRequired || (status.indexed === 0 && countSemanticEligible(selected) > 0)
+    const attemptKey = `${selected.id}:${st.model}`
+    if (!needs || autoIndexAttemptedRef.current.has(attemptKey)) return
+    autoIndexAttemptedRef.current.add(attemptKey)
+    void handleIndexLorebook()
+  // handleIndexLorebook 每渲染重建，仅按状态驱动。
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, indexStatus, indexingId, settings.semanticTrigger, settings.localModels?.retrievalMode])
 
   /** 单本世界书的保存串行化执行：携带最新编辑基准 revision，冲突时重载磁盘版本（方案 §10.3） */
   const runQueuedSave = async (payload: Lorebook): Promise<void> => {
@@ -421,28 +400,6 @@ export function LorebookPage() {
     updateLorebook(selected.id, { entries })
     if (editingEntry?.id === deleteEntryId) setEditingEntry(null)
     setDeleteEntryId(null)
-  }
-
-  const batchSemanticEntries = selected?.entries.filter((entry) => (
-    entry.enabled && entry.matchMode === 'keyword' && !!entry.content?.trim()
-  )) ?? []
-
-  const handleBatchEnableSemantic = async () => {
-    // UEX-P1-28：防重入——索引期间禁止再次触发（按钮另有禁用；内部自动索引经 handleIndexLorebook 同样受 guard）
-    if (!selected || indexingId || batchSemanticBusy || batchSemanticEntries.length === 0) return
-    setBatchSemanticBusy(true)
-    setIndexError(null)
-    const affectedIds = new Set(batchSemanticEntries.map((entry) => entry.id))
-    const entries = selected.entries.map((entry) => (
-      affectedIds.has(entry.id) ? { ...entry, matchMode: 'both' as const } : entry
-    ))
-    try {
-      const saved = await updateLorebook(selected.id, { entries })
-      setBatchSemanticOpen(false)
-      if (saved) await handleIndexLorebook()
-    } finally {
-      setBatchSemanticBusy(false)
-    }
   }
 
   const handleApplyLocalizedKeywords = async (
@@ -762,134 +719,57 @@ export function LorebookPage() {
                     )}
                   </div>
 
-                  {/* 语义触发：向量索引 */}
+                  {/* 语义触发：AI 辅助折叠 + 被动状态（零配置收敛 C3/C4） */}
                   <div className="flex flex-wrap items-center gap-3 pt-1">
-                    <button
-                      className="btn-secondary text-xs"
-                      disabled={selected.entries.length === 0}
-                      onClick={() => setKeywordLocalizationOpen(true)}
-                      title="使用当前聊天模型为英文条目生成中文触发词；无需语义索引"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      生成中文触发词
-                    </button>
-                    <button
-                      className="btn-secondary text-xs"
-                      disabled={selected.entries.length === 0}
-                      onClick={() => setKeywordEnrichOpen(true)}
-                      title="使用当前聊天模型从条目正文提取实体、别名与跨语言关键词（阶段4 enrichment 管线）；无需语义索引"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      AI 扩词
-                    </button>
-                    <div
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-tavern-accent/25 bg-tavern-accent-soft/40 p-1.5"
-                      role="group"
-                      aria-label="语义索引操作"
-                    >
-                      <button
-                        className="btn-secondary text-xs"
-                        disabled={batchSemanticEntries.length === 0 || indexingId !== null || batchSemanticBusy}
-                        onClick={() => setBatchSemanticOpen(true)}
-                        title="将已启用的仅关键词条目批量改为关键词 + 语义"
-                      >
-                        <Brain className="w-3.5 h-3.5" />
-                        批量启用语义
-                        {batchSemanticEntries.length > 0 && (
-                          <span className="rounded-full bg-tavern-accent-soft px-1.5 text-[10px] text-tavern-accent">{batchSemanticEntries.length}</span>
-                        )}
-                      </button>
-                      <button
-                        className="btn-secondary text-xs"
-                        disabled={indexingId !== null}
-                        onClick={handleIndexLorebook}
-                        title="为启用且匹配模式包含「语义」的条目生成向量索引（需在模型 → 语义检索中配置向量来源）"
-                      >
-                        {indexingId === selected.id ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <Brain className="w-3.5 h-3.5" />
-                        )}
-                        {indexingId === selected.id ? '索引中...' : '生成语义索引'}
-                      </button>
-                    </div>
-                    {indexStatus[selected.id] && indexStatus[selected.id].indexed > 0 ? (
+                    <details className="relative">
+                      <summary className="btn-secondary text-xs inline-flex cursor-pointer select-none items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5" />
+                        AI 辅助
+                      </summary>
+                      <div className="absolute left-0 top-full z-20 mt-1 flex w-max flex-col gap-1 rounded-lg border border-tavern-border-soft bg-tavern-bg-card p-1.5 shadow-xl">
+                        <button
+                          className="btn-secondary w-full justify-start whitespace-nowrap px-2.5 py-1.5 text-xs"
+                          disabled={selected.entries.length === 0}
+                          onClick={() => setKeywordLocalizationOpen(true)}
+                          title="使用当前聊天模型为英文条目生成中文触发词；无需语义索引"
+                        >
+                          <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                          生成中文触发词
+                        </button>
+                        <button
+                          className="btn-secondary w-full justify-start whitespace-nowrap px-2.5 py-1.5 text-xs"
+                          disabled={selected.entries.length === 0}
+                          onClick={() => setKeywordEnrichOpen(true)}
+                          title="使用当前聊天模型从条目正文提取实体、别名与跨语言关键词（阶段4 enrichment 管线）；无需语义索引"
+                        >
+                          <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                          AI 扩词
+                        </button>
+                      </div>
+                    </details>
+                    {indexingId === selected.id ? (
+                      <span className="text-xs text-tavern-text-muted flex items-center gap-1">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        更新中…
+                      </span>
+                    ) : countSemanticEligible(selected) === 0 ? (
+                      <span className="text-xs text-tavern-text-muted flex items-center gap-1">
+                        <CircleAlert className="w-3.5 h-3.5 text-tavern-text-muted" />
+                        {SEMANTIC_LABELS.keywordOnly}
+                      </span>
+                    ) : indexStatus[selected.id] && indexStatus[selected.id].indexed > 0 ? (
                       <span className="text-xs text-tavern-text-muted flex items-center gap-1">
                         <CircleCheck className="w-3.5 h-3.5 text-tavern-accent" />
-                        已索引 {indexStatus[selected.id].indexed} 个条目
-                        <span className="text-tavern-text-muted/60">（{indexStatus[selected.id].model}）</span>
-                        {indexStatus[selected.id].stale > 0 && (
-                          <span className="text-xs text-tavern-warning flex items-center gap-0.5">
-                            <CircleAlert className="w-3 h-3" />
-                            {indexStatus[selected.id].stale} 条已过期（内容修改后需重新索引）
-                          </span>
-                        )}
+                        智能匹配已就绪 · 已索引 {indexStatus[selected.id].indexed} 条
                       </span>
                     ) : (
                       <span className="text-xs text-tavern-text-muted flex items-center gap-1">
                         <CircleAlert className="w-3.5 h-3.5 text-tavern-text-muted" />
-                        未索引（语义触发条目需要先生成索引）
+                        保存后自动建立匹配索引
                       </span>
                     )}
                     {indexError && (
-                      <span className="text-xs text-tavern-danger">{indexError}</span>
-                    )}
-                    {/* UEX-P1-28：索引逐条目进度区（x/y + 条目名 + 百分比；样式对齐角色批量导入进度条）。
-                        首条进度事件前也显示（此时仅「索引中…」），保证取消入口从开始即可用。 */}
-                    {indexingId === selected.id && (!indexProgress || indexProgress.lorebookId === selected.id) && (
-                      <div className="w-full rounded-xl border border-tavern-border-soft bg-tavern-bg-soft p-3 animate-fade-in" role="status" aria-label="语义索引进度">
-                        <div className="flex items-center justify-between mb-2">
-                          <div className="flex items-center gap-2 text-sm">
-                            <Loader2 className="w-4 h-4 animate-spin text-tavern-accent" />
-                            <span className="text-tavern-text-soft">
-                              {indexProgress ? (
-                                <>索引中 <strong>{indexProgress.current}</strong> / {indexProgress.total}</>
-                              ) : (
-                                '索引中…'
-                              )}
-                            </span>
-                          </div>
-                          <span className="text-xs truncate ml-4 max-w-[50%] text-tavern-text-muted">
-                            {indexProgress?.entryName}
-                          </span>
-                          {/* UEX-P1-28：索引进行中可取消；点击后变「正在取消…」并禁用（主进程侧幂等） */}
-                          <button
-                            onClick={handleCancelIndex}
-                            disabled={indexCanceling}
-                            className="btn-secondary text-xs px-2.5 py-1 ml-2 shrink-0 text-tavern-danger border-tavern-danger/40 hover:bg-tavern-danger/10 disabled:opacity-50 disabled:cursor-not-allowed"
-                            title="取消本次语义索引，已完成的条目会保留"
-                          >
-                            {indexCanceling ? '正在取消…' : '取消索引'}
-                          </button>
-                        </div>
-                        {indexProgress && (
-                          <>
-                            <div className="w-full h-2 rounded-full bg-tavern-bg-hover overflow-hidden">
-                              <div
-                                className="h-full rounded-full transition-all duration-300 ease-out"
-                                style={{
-                                  width: `${indexProgress.total > 0 ? Math.round((indexProgress.current / indexProgress.total) * 100) : 0}%`,
-                                  background: 'linear-gradient(90deg, #d4a574, #e8b88a)',
-                                }}
-                              />
-                            </div>
-                            <div className="text-xs text-tavern-text-muted text-right mt-0.5">
-                              {indexProgress.total > 0 ? Math.round((indexProgress.current / indexProgress.total) * 100) : 0}%
-                            </div>
-                          </>
-                        )}
-                      </div>
-                    )}
-                    {/* UEX-P1-28：取消汇总结果条「已取消：已索引 x/y」（手动关闭前不消失） */}
-                    {indexCancelResult && (
-                      <div className="w-full flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-600 animate-fade-in" role="status">
-                        <CircleAlert className="w-3.5 h-3.5 shrink-0" />
-                        <span className="flex-1">{`已取消：已索引 ${indexCancelResult.indexed}/${indexCancelResult.total}`}</span>
-                        <span className="text-tavern-text-muted">（已完成条目已保留）</span>
-                        <button onClick={() => setIndexCancelResult(null)} className="p-0.5 hover:opacity-70" title="关闭">
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                      <span className="text-xs text-tavern-text-muted" title={indexError}>{SEMANTIC_LABELS.unavailable}</span>
                     )}
                   </div>
                 </div>
@@ -1081,14 +961,6 @@ export function LorebookPage() {
         message="确定要删除这本世界书吗？所有条目都将被删除。此操作不可撤销。"
         confirmText="删除"
         danger
-      />
-
-      <LorebookBatchSemanticModal
-        open={batchSemanticOpen}
-        affectedCount={batchSemanticEntries.length}
-        busy={batchSemanticBusy}
-        onClose={() => setBatchSemanticOpen(false)}
-        onConfirm={handleBatchEnableSemantic}
       />
 
       {/* 删除条目确认 */}

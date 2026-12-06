@@ -150,7 +150,7 @@ describe('UEX-P1-28：语义索引进度 + 取消', () => {
   it('取消在条目边界停止：已完成条目保留不回滚，旧索引条目不被覆盖', async () => {
     writeLorebook('lb1', ['e1', 'e2', 'e3'])
     // 旧索引已有条目（全量重建）——取消后必须原样保留
-    saveVectorIndex('lb1', LOCAL_MODEL, { 'old-entry': new Array(DIMS).fill(0).map((_, i) => (i === 0 ? 1 : 0)) }, LOCAL_SPACE)
+    saveVectorIndex('lb1', LOCAL_MODEL, { 'old-entry': [new Array(DIMS).fill(0).map((_, i) => (i === 0 ? 1 : 0))] }, LOCAL_SPACE)
     registerEmbeddingIPC(ipcMainMock())
     const { event } = fakeSender()
 

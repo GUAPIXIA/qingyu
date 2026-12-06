@@ -1,4 +1,6 @@
 import type { App, BrowserWindow, Dialog, IpcMain } from 'electron'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { DIRS } from '../services/storage'
 import { BUILTIN_MODEL_CATALOG, MODEL_CATALOG_PUBLIC_KEY } from '../services/localModels/catalog'
 import { LocalModelManager } from '../services/localModels/manager'
@@ -40,6 +42,31 @@ export function getLocalModelManager(notify?: (task: unknown) => void): LocalMod
   return manager
 }
 
+const BUNDLED_DEFAULT_PACKAGE = 'bge-small-zh-v1.5@1.0.0.qymodel'
+
+function bundledPackagePath(): string | null {
+  if (!appEnvironment) return null
+  const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath
+  const candidates = [
+    ...(resourcesPath ? [join(resourcesPath, 'models', BUNDLED_DEFAULT_PACKAGE)] : []),
+    join(appEnvironment.appPath, 'resources', 'models', BUNDLED_DEFAULT_PACKAGE),
+  ]
+  return candidates.find((candidate) => existsSync(candidate)) ?? null
+}
+
+/** 零配置收敛 A2/A3：首启静默备齐内置默认模型；显式词法或已有模型不介入；失败保持词法兜底，不阻塞聊天。 */
+function ensureBundledDefaultModel(service: LocalModelManager): void {
+  try {
+    if (readSettingsFromDisk().localModels?.retrievalMode === 'lexical') return
+    if (service.installed().length > 0) return
+    const running = service.listTasks().some((task) => (task.kind === 'install' || task.kind === 'import') && ['queued', 'downloading', 'verifying', 'installing', 'testing'].includes(task.state))
+    if (running) return
+    const packagePath = bundledPackagePath()
+    if (!packagePath) return
+    service.importPackage(packagePath)
+  } catch { /* 准备失败保持词法兜底，用户可在高级区手动安装 */ }
+}
+
 export function registerLocalModelIPC(
   ipcMain: IpcMain,
   dialog: Dialog,
@@ -55,6 +82,7 @@ export function registerLocalModelIPC(
   const service = getLocalModelManager((task) => {
     for (const window of getWindows()) window.webContents.send('localModel:progress', { task })
   })
+  ensureBundledDefaultModel(service)
   ipcMain.handle('localModel:catalog', () => service.catalog())
   ipcMain.handle('localModel:installed', () => service.installed())
   ipcMain.handle('localModel:tasks', () => service.listTasks())

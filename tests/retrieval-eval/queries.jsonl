@@ -1,0 +1,14 @@
+{"query":"雪山上那头鳞片透明的巨龙","expected":["lb-fantasy:dragon"],"domain":"lore","note":"近义改写：不含关键词霜牙"}
+{"query":"南港市场里卖海货和香料的商贩","expected":["lb-fantasy:worldsetting"],"domain":"lore","note":"多主题长条目的子话题（chunk max 聚合关键用例）"}
+{"query":"银发精灵用月光露水酿的酒","expected":["lb-fantasy:forest"],"domain":"lore","note":"单主题短条目改写"}
+{"query":"悬崖上整块黑曜石雕成的城堡","expected":["lb-fantasy:castle"],"domain":"lore","note":"单主题短条目改写"}
+{"query":"手冲耶加雪菲的柑橘酸香","expected":["lb-city:cafe"],"domain":"lore","note":"跨书召回"}
+{"query":"午夜穿过江底隧道的末班列车","expected":["lb-city:subway"],"domain":"lore","note":"跨书召回"}
+{"query":"北境的雪岭和巨龙","secondaryQuery":"南港夜市的灯火与酒馆","expected":["lb-fantasy:dragon","lb-fantasy:worldsetting"],"domain":"lore","note":"双查询：主查询命中 dragon，次查询命中 worldsetting"}
+{"query":"我们之前聊的是雪山隘口","secondaryQuery":"说说南港码头的搬运工","expected":["lb-fantasy:worldsetting"],"domain":"lore","note":"话题切换：末条消息独立召回"}
+{"query":"今天A股大盘涨了多少点","expected":[],"domain":"lore","note":"负例：无关查询"}
+{"query":"量子力学薛定谔方程怎么推导","expected":[],"domain":"lore","note":"负例：无关查询"}
+{"query":"用户爱吃哪种水果","expected":["fact:0"],"domain":"facts","note":"事实短句改写"}
+{"query":"用户家里养的宠物叫什么名字","expected":["fact:1"],"domain":"facts","note":"事实短句改写"}
+{"query":"用户最讨厌什么味道","expected":["fact:4"],"domain":"facts","note":"事实短句改写"}
+{"query":"用户的银行卡密码是多少","expected":[],"domain":"facts","note":"负例：无关事实查询"}

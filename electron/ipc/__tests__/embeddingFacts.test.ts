@@ -27,8 +27,13 @@ describe('worldbook semantic eligibility', () => {
 })
 
 describe('worldbook vector index compatibility', () => {
-  it('只允许当前嵌入模型读取同模型生成的索引', () => {
-    expect(isVectorIndexCompatible({ model: 'text-embedding-3-small' }, { model: 'text-embedding-3-small' })).toBe(true)
-    expect(isVectorIndexCompatible({ model: 'text-embedding-3-small' }, { model: 'bge-m3' })).toBe(false)
+  it('只允许当前嵌入模型读取同模型生成的 v2 索引', () => {
+    expect(isVectorIndexCompatible({ model: 'text-embedding-3-small', version: 2 }, { model: 'text-embedding-3-small' })).toBe(true)
+    expect(isVectorIndexCompatible({ model: 'text-embedding-3-small', version: 2 }, { model: 'bge-m3' })).toBe(false)
+  })
+
+  it('v1（质心）索引与缺失版本的历史索引一律判不兼容，需重建为 v2', () => {
+    expect(isVectorIndexCompatible({ model: 'text-embedding-3-small', version: 1 }, { model: 'text-embedding-3-small' })).toBe(false)
+    expect(isVectorIndexCompatible({ model: 'text-embedding-3-small' }, { model: 'text-embedding-3-small' })).toBe(false)
   })
 })

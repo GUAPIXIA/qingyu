@@ -18,6 +18,8 @@ vi.mock('electron', () => ({
 // 文本包含某主题词即在该维度置 1，保证余弦相似度可控（同主题高、异主题低/正交）。
 // 主题→维度映射在下方 vi.mock 的向量构造器内实现。
 const LOCAL_MODEL = 'bge-small-zh@1.2.3'
+/** 受控嵌入调用记录（双查询用例断言批量入参） */
+const embedCalls: Array<{ texts: string[]; inputKind: string }> = []
 vi.mock('../localModels', () => {
   const DIMS = 8
   const THEMES = [
@@ -34,8 +36,10 @@ vi.mock('../localModels', () => {
   }
   return {
     getLocalModelManager: () => ({
-      embed: (texts: string[], inputKind: 'query' | 'passage') =>
-        Promise.resolve(texts.map((t) => embedVec(`${inputKind}:${t}`))),
+      embed: (texts: string[], inputKind: 'query' | 'passage') => {
+        embedCalls.push({ texts: [...texts], inputKind })
+        return Promise.resolve(texts.map((t) => embedVec(`${inputKind}:${t}`)))
+      },
       test: () => Promise.resolve({ ok: true, dimensions: DIMS, error: undefined }),
       activeManifest: () => ({ id: 'bge-small-zh', version: '1.2.3', maxTokens: 512 }),
     }),
@@ -132,6 +136,7 @@ beforeEach(() => {
   removeVectorIndex('lb1')
   removeVectorIndex('lb2')
   handlers.clear()
+  embedCalls.length = 0
   vi.stubGlobal('window', undefined)
 })
 
@@ -165,8 +170,8 @@ describe('embedding:semanticSearch 全流程', () => {
       { id: 'market', content: '南港的市场挤满了商贩与海货', retrieval: 'hybrid' },
     ])
     saveVectorIndex('lb1', LOCAL_MODEL, {
-      dragon: [1, 0, 0, 0, 0, 0, 0, 0],
-      market: [0, 0, 1, 0, 0, 0, 0, 0],
+      dragon: [[1, 0, 0, 0, 0, 0, 0, 0]],
+      market: [[0, 0, 1, 0, 0, 0, 0, 0]],
     }, LOCAL_SPACE)
     registerEmbeddingIPC(ipcMainMock())
 
@@ -189,7 +194,7 @@ describe('embedding:semanticSearch 全流程', () => {
     ])
     // 与扫描文本完全无关的向量（全部维度反号）→ 相似度 < 0
     saveVectorIndex('lb1', LOCAL_MODEL, {
-      dragon: [-1, -1, -1, -1, -1, -1, -1, -1],
+      dragon: [[-1, -1, -1, -1, -1, -1, -1, -1]],
     }, LOCAL_SPACE)
     registerEmbeddingIPC(ipcMainMock())
 
@@ -220,9 +225,9 @@ describe('embedding:semanticSearch 全流程', () => {
       { id: 'semantic', content: '巨龙栖息在北方的雪山之巅', retrieval: 'semanticPreferred' },
     ])
     saveVectorIndex('lb1', LOCAL_MODEL, {
-      'always-entry': [1, 0, 0, 0, 0, 0, 0, 0],
-      'kw-only': [1, 0, 0, 0, 0, 0, 0, 0],
-      semantic: [1, 0, 0, 0, 0, 0, 0, 0],
+      'always-entry': [[1, 0, 0, 0, 0, 0, 0, 0]],
+      'kw-only': [[1, 0, 0, 0, 0, 0, 0, 0]],
+      semantic: [[1, 0, 0, 0, 0, 0, 0, 0]],
     }, LOCAL_SPACE)
     registerEmbeddingIPC(ipcMainMock())
 
@@ -243,8 +248,8 @@ describe('embedding:semanticSearch 全流程', () => {
       { id: 'stale-entry', content: '这座城市的市场繁华', retrieval: 'hybrid' },
     ])
     saveVectorIndex('lb1', LOCAL_MODEL, {
-      dragon: [1, 0, 0, 0, 0, 0, 0, 0],
-      'stale-entry': [1, 0, 0, 0, 0, 0, 0, 0],
+      dragon: [[1, 0, 0, 0, 0, 0, 0, 0]],
+      'stale-entry': [[1, 0, 0, 0, 0, 0, 0, 0]],
     }, LOCAL_SPACE)
     // 模拟世界书保存后标记过期：stale 条目不再参与检索（与 lorebook:save 的行为一致）
     markStaleEntries('lb1', ['stale-entry'])
@@ -265,8 +270,8 @@ describe('embedding:semanticSearch 全流程', () => {
     writeLorebook('lb1', [{ id: 'a', content: '巨龙栖息在北方的雪山之巅', retrieval: 'hybrid' }])
     writeLorebook('lb2', [{ id: 'b', content: '雪山之巅的巨龙传说', retrieval: 'hybrid' }])
     // a 只含「巨龙」维度；b 同时含「巨龙 + 雪山」，与查询（巨龙 + 雪山）更相似 → 分数更高
-    saveVectorIndex('lb1', LOCAL_MODEL, { a: [1, 0, 0, 0, 0, 0, 0, 0] }, LOCAL_SPACE)
-    saveVectorIndex('lb2', LOCAL_MODEL, { b: [1, 1, 0, 0, 0, 0, 0, 0] }, LOCAL_SPACE)
+    saveVectorIndex('lb1', LOCAL_MODEL, { a: [[1, 0, 0, 0, 0, 0, 0, 0]] }, LOCAL_SPACE)
+    saveVectorIndex('lb2', LOCAL_MODEL, { b: [[1, 1, 0, 0, 0, 0, 0, 0]] }, LOCAL_SPACE)
     registerEmbeddingIPC(ipcMainMock())
 
     const result = await handlers.get('embedding:semanticSearch')!(null, {
@@ -284,7 +289,7 @@ describe('embedding:semanticSearch 全流程', () => {
   it('索引模型与配置不一致时跳过该书（向量空间隔离）', async () => {
     writeLorebook('lb1', [{ id: 'a', content: '巨龙栖息在北方的雪山之巅', retrieval: 'hybrid' }])
     // 用其他模型生成索引
-    saveVectorIndex('lb1', 'other-model', { a: [1, 0, 0, 0, 0, 0, 0, 0] }, {
+    saveVectorIndex('lb1', 'other-model', { a: [[1, 0, 0, 0, 0, 0, 0, 0]] }, {
       provider: 'local', model: 'other-model', modelId: 'other', modelVersion: 'v1',
     })
     registerEmbeddingIPC(ipcMainMock())
@@ -325,8 +330,8 @@ describe('embedding:semanticSearch 全流程', () => {
       { id: 'before-entry', content: '雪山之巅的巨龙传说', retrieval: 'hybrid' },
     ])
     saveVectorIndex('lb1', LOCAL_MODEL, {
-      'depth-entry': [1, 0, 0, 0, 0, 0, 0, 0],
-      'before-entry': [0, 0, 1, 0, 0, 0, 0, 0],
+      'depth-entry': [[1, 0, 0, 0, 0, 0, 0, 0]],
+      'before-entry': [[0, 0, 1, 0, 0, 0, 0, 0]],
     }, LOCAL_SPACE)
     registerEmbeddingIPC(ipcMainMock())
 
@@ -342,5 +347,162 @@ describe('embedding:semanticSearch 全流程', () => {
     const beforeEntry = result.find((h) => h.id === 'before-entry')
     expect(depthEntry?.depth).toBe(2)
     expect(beforeEntry?.depth).toBeUndefined()
+  })
+})
+
+describe('v2 chunk 索引：条目级 max 聚合', () => {
+  it('多主题长条目：查询命中其中一个 chunk 即高分召回（质心稀释回归）', async () => {
+    writeLorebook('lb1', [
+      { id: 'multi', content: '巨龙栖息在北方的雪山之巅。南港的市场挤满了商贩与海货。', retrieval: 'semanticPreferred' },
+    ])
+    // chunk0 = 巨龙+雪山主题，chunk1 = 市场主题。
+    // v1 质心 = 两主题平均，查询「市场」相似度仅 ~0.5；v2 取 max → chunk1 完全命中（1.0）。
+    saveVectorIndex('lb1', LOCAL_MODEL, {
+      multi: [
+        [1, 1, 0, 0, 0, 0, 0, 0],
+        [0, 0, 1, 0, 0, 0, 0, 0],
+      ],
+    }, LOCAL_SPACE)
+    registerEmbeddingIPC(ipcMainMock())
+
+    const result = await handlers.get('embedding:semanticSearch')!(null, {
+      scanText: '南港的市场里商贩在叫卖',
+      lorebookIds: ['lb1'],
+      config: { provider: 'local', baseUrl: '', model: LOCAL_MODEL, apiKey: '' },
+      threshold: 0.9,
+      maxResults: 3,
+    }) as Array<{ id: string; score: number; bestChunkIndex?: number; chunkCount?: number }>
+
+    expect(result).toHaveLength(1)
+    expect(result[0].id).toBe('multi')
+    expect(result[0].score).toBeCloseTo(1, 5)
+    expect(result[0].bestChunkIndex).toBe(1)
+    expect(result[0].chunkCount).toBe(2)
+  })
+
+  it('条目分取各 chunk 最高分，bestChunkIndex 指向最佳切片', async () => {
+    writeLorebook('lb1', [{ id: 'e', content: '巨龙与雪山。', retrieval: 'hybrid' }])
+    saveVectorIndex('lb1', LOCAL_MODEL, {
+      e: [
+        [0, 0, 1, 0, 0, 0, 0, 0], // 市场（与查询正交）
+        [1, 0, 0, 0, 0, 0, 0, 0], // 巨龙（部分命中）
+        [1, 1, 0, 0, 0, 0, 0, 0], // 巨龙+雪山（完全命中）
+      ],
+    }, LOCAL_SPACE)
+    registerEmbeddingIPC(ipcMainMock())
+
+    const result = await handlers.get('embedding:semanticSearch')!(null, {
+      scanText: '巨龙展翅飞过雪山',
+      lorebookIds: ['lb1'],
+      config: { provider: 'local', baseUrl: '', model: LOCAL_MODEL, apiKey: '' },
+      threshold: 0.1,
+      maxResults: 3,
+    }) as Array<{ id: string; score: number; bestChunkIndex?: number }>
+
+    expect(result[0].bestChunkIndex).toBe(2)
+    expect(result[0].score).toBeCloseTo(1, 5)
+  })
+
+  it('v1（质心）索引判不兼容：检索跳过该书，indexStatus 标记 upgradeRequired', async () => {
+    writeLorebook('lb1', [{ id: 'a', content: '巨龙栖息在北方的雪山之巅', retrieval: 'hybrid' }])
+    // 直接写 v1 格式文件（entries 为单向量而非 chunk 数组）
+    const v1Path = join(DIRS.embeddingIndexes(), 'bge-small-zh', '1.2.3', 'lb1.json')
+    mkdirSync(join(DIRS.embeddingIndexes(), 'bge-small-zh', '1.2.3'), { recursive: true })
+    writeFileSync(v1Path, JSON.stringify({
+      version: 1,
+      model: LOCAL_MODEL,
+      provider: 'local',
+      modelId: 'bge-small-zh',
+      modelVersion: '1.2.3',
+      dimensions: 8,
+      entries: { a: [1, 1, 0, 0, 0, 0, 0, 0] },
+      updatedAt: Date.now(),
+      stale: [],
+    }), 'utf8')
+    registerEmbeddingIPC(ipcMainMock())
+
+    const result = await handlers.get('embedding:semanticSearch')!(null, {
+      scanText: '巨龙展翅飞过雪山',
+      lorebookIds: ['lb1'],
+      config: { provider: 'local', baseUrl: '', model: LOCAL_MODEL, apiKey: '' },
+      threshold: -1,
+      maxResults: 10,
+    })
+    expect(result).toEqual([])
+
+    const status = await handlers.get('embedding:indexStatus')!(null, ['lb1'], {
+      provider: 'local', baseUrl: '', model: LOCAL_MODEL, apiKey: '',
+    }) as Record<string, { indexed: number; upgradeRequired?: boolean }>
+    expect(status.lb1.indexed).toBe(1)
+    expect(status.lb1.upgradeRequired).toBe(true)
+  })
+})
+
+describe('双查询（改动 B）：主查询 + 末条用户消息', () => {
+  it('窗口谈 A、末条问 B：两个主题条目都召回，且只发起一次批量嵌入', async () => {
+    writeLorebook('lb1', [
+      { id: 'dragon', content: '巨龙栖息在北方的雪山之巅', retrieval: 'semanticPreferred' },
+      { id: 'market', content: '南港的市场挤满了商贩与海货', retrieval: 'semanticPreferred' },
+    ])
+    saveVectorIndex('lb1', LOCAL_MODEL, {
+      dragon: [[1, 1, 0, 0, 0, 0, 0, 0]],
+      market: [[0, 0, 1, 0, 0, 0, 0, 0]],
+    }, LOCAL_SPACE)
+    registerEmbeddingIPC(ipcMainMock())
+
+    const result = await handlers.get('embedding:semanticSearch')!(null, {
+      scanText: '巨龙展翅飞过雪山',
+      secondaryQuery: '南港的市场里商贩在叫卖',
+      lorebookIds: ['lb1'],
+      config: { provider: 'local', baseUrl: '', model: LOCAL_MODEL, apiKey: '' },
+      threshold: 0.9,
+      maxResults: 3,
+    }) as Array<{ id: string; score: number }>
+
+    expect(result.map((h) => h.id).sort()).toEqual(['dragon', 'market'])
+    // 一次批量嵌入两条查询文本（不增加 API 往返）
+    const queryCalls = embedCalls.filter((c) => c.inputKind === 'query')
+    expect(queryCalls).toHaveLength(1)
+    expect(queryCalls[0].texts).toEqual(['巨龙展翅飞过雪山', '南港的市场里商贩在叫卖'])
+  })
+
+  it('次查询与主查询相同或为空时退化为单查询', async () => {
+    writeLorebook('lb1', [{ id: 'dragon', content: '巨龙栖息在北方的雪山之巅', retrieval: 'hybrid' }])
+    saveVectorIndex('lb1', LOCAL_MODEL, { dragon: [[1, 1, 0, 0, 0, 0, 0, 0]] }, LOCAL_SPACE)
+    registerEmbeddingIPC(ipcMainMock())
+    const search = handlers.get('embedding:semanticSearch')!
+    const base = {
+      scanText: '巨龙展翅飞过雪山',
+      lorebookIds: ['lb1'],
+      config: { provider: 'local', baseUrl: '', model: LOCAL_MODEL, apiKey: '' },
+      threshold: 0.1,
+      maxResults: 3,
+    }
+
+    await search(null, { ...base, secondaryQuery: '巨龙展翅飞过雪山' })
+    await search(null, { ...base, secondaryQuery: '   ' })
+    await search(null, base)
+    const queryCalls = embedCalls.filter((c) => c.inputKind === 'query')
+    expect(queryCalls).toHaveLength(3)
+    expect(queryCalls.every((c) => c.texts.length === 1)).toBe(true)
+  })
+
+  it('双查询按条目 max 融合：同一条目被两个查询命中时取最高分且不重复', async () => {
+    writeLorebook('lb1', [{ id: 'dragon', content: '巨龙栖息在北方的雪山之巅', retrieval: 'hybrid' }])
+    saveVectorIndex('lb1', LOCAL_MODEL, { dragon: [[1, 0, 0, 0, 0, 0, 0, 0]] }, LOCAL_SPACE)
+    registerEmbeddingIPC(ipcMainMock())
+
+    const result = await handlers.get('embedding:semanticSearch')!(null, {
+      scanText: '巨龙',
+      secondaryQuery: '巨龙与雪山',
+      lorebookIds: ['lb1'],
+      config: { provider: 'local', baseUrl: '', model: LOCAL_MODEL, apiKey: '' },
+      threshold: 0.1,
+      maxResults: 3,
+    }) as Array<{ id: string; score: number }>
+
+    expect(result).toHaveLength(1)
+    // 主查询「巨龙」完全命中（1.0）；次查询「巨龙+雪山」相似度 0.707 → 取 max = 1.0
+    expect(result[0].score).toBeCloseTo(1, 5)
   })
 })

@@ -7,15 +7,27 @@ function entry(id: string, content: string, keywords: string[] = []): LoreEntry 
 }
 
 describe('embedLorebookEntries', () => {
-  it('长条目多片向量化后仍只保存一个聚合向量', async () => {
+  it('长条目多片向量化后保留全部 chunk 向量（v2：不再质心合并）', async () => {
     const embed = vi.fn(async (texts: string[]) => texts.map((_, index) => index % 2 === 0 ? [1, 0] : [0, 1]))
     const result = await embedLorebookEntries([entry('long', '内容'.repeat(300))], embed, 100)
     expect(embed).toHaveBeenCalledOnce()
     expect(result.chunkCount).toBeGreaterThan(1)
     expect(Object.keys(result.vectors)).toEqual(['long'])
-    expect(result.vectors.long).toHaveLength(2)
+    // v2：每个切片一个向量，奇偶交替的取向全部保留（质心合并会把它们平均掉）
+    expect(result.vectors.long).toHaveLength(result.chunkCount)
+    expect(result.vectors.long[0]).toEqual([1, 0])
+    expect(result.vectors.long[1]).toEqual([0, 1])
+    expect(result.truncatedIds).toEqual([])
     expect(result.canceled).toBe(false)
     expect(result.processed).toBe(1)
+  })
+
+  it('超出切片保护线的条目标记 truncated（不静默丢失中段）', async () => {
+    const embed = vi.fn(async (texts: string[]) => texts.map(() => [1, 0]))
+    // maxChars=64（下限），文档 2000 字符 → 默认 32 片也覆盖不完
+    const result = await embedLorebookEntries([entry('huge', '字'.repeat(2000))], embed, 64)
+    expect(result.truncatedIds).toEqual(['huge'])
+    expect(result.vectors.huge.length).toBeLessThanOrEqual(32)
   })
 
   it('UEX-P1-28：逐条目上报进度（current/total/entryName，标题>关键词>正文开头）', async () => {

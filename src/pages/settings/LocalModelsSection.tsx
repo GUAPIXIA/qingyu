@@ -4,6 +4,7 @@ import type { LocalModelCatalogItem, InstalledLocalModel, LocalModelStorageUsage
 import type { Settings } from '../../../shared/types'
 import { SectionCard } from '../../components/common/SettingsShared'
 import { whenIdle } from '../../lib/localModelUpdates'
+import { SEMANTIC_LABELS } from '../../lib/semanticLabels'
 import { cn } from '../../lib/utils'
 
 interface Props {
@@ -50,7 +51,7 @@ export function LocalModelsSection({ settings, updateSettings, embedded = false 
   const [installingCandidate, setInstallingCandidate] = useState<LocalModelCatalogItem | null>(null)
   const [removeIndexes, setRemoveIndexes] = useState(true)
   const [uninstallImpact, setUninstallImpact] = useState<LocalModelUninstallImpact | null>(null)
-  const preferences = settings.localModels ?? { retrievalMode: 'auto' as const, autoIndex: true, updatePolicy: 'notify' as const, idleOnly: true, batchSize: 8 }
+  const preferences = settings.localModels ?? { retrievalMode: 'auto' as const, autoIndex: true, updatePolicy: 'auto' as const, idleOnly: true, batchSize: 8 }
   const updatePreferences = (patch: Partial<typeof preferences>) => updateSettings({ localModels: { ...preferences, ...patch } })
 
   const refresh = useCallback(async () => {
@@ -98,11 +99,8 @@ export function LocalModelsSection({ settings, updateSettings, embedded = false 
         retrievalMode: preferences.retrievalMode === 'auto' ? 'auto' : 'local',
       },
     })
-    if (preferences.autoIndex) {
-      const rebuild = () => { void window.api.localModel.rebuildIndexes() }
-      if (preferences.idleOnly) whenIdle(rebuild)
-      else rebuild()
-    }
+    // 重建固定空闲执行（idleOnly 不再读配置），避免与聊天抢 CPU。
+    if (preferences.autoIndex) whenIdle(() => { void window.api.localModel.rebuildIndexes() })
   }, '已设为默认本地模型；世界书索引正在后台更新，期间继续使用词法检索。')
 
   const prepareUninstall = async (record: InstalledLocalModel) => {
@@ -142,15 +140,8 @@ export function LocalModelsSection({ settings, updateSettings, embedded = false 
     <LocalModelsShell embedded={embedded}>
       <div className="mt-3 space-y-4">
         <div className="rounded-lg border border-tavern-border-soft bg-tavern-bg-hover/60 p-3 text-xs text-tavern-text-muted space-y-1">
-          <p className="flex items-center gap-1.5 text-tavern-text"><ShieldCheck className="w-4 h-4 text-tavern-success" />模型只在本机 CPU worker 中运行，聊天 API 不需要支持 embeddings。</p>
-          <p>未安装、模型异常或索引未完成时，聊天自动使用关键词与 BM25，不会等待模型下载或建库。</p>
+          <p className="flex items-center gap-1.5 text-tavern-text"><ShieldCheck className="w-4 h-4 text-tavern-success" />模型只在本机 CPU worker 中运行，不发给聊天 API；不可用时自动回退关键词与 BM25。</p>
           <div className="space-y-1"><p><HardDrive className="inline w-3.5 h-3.5 mr-1" />模型 {bytes(usage.modelBytes)} · 索引 {bytes(usage.indexBytes)} · 临时文件 {bytes(usage.stagingBytes)}</p>{usage.modelRoot && <p className="break-all">模型位置：{usage.modelRoot}</p>}{usage.indexRoot && <p className="break-all">索引位置：{usage.indexRoot}</p>}</div>
-        </div>
-
-        <div className="grid sm:grid-cols-2 gap-3 text-sm">
-          <label>模型更新<select className="input text-sm mt-1" value={preferences.updatePolicy} onChange={(event) => updatePreferences({ updatePolicy: event.target.value as typeof preferences.updatePolicy })}><option value="notify">仅提醒（推荐）</option><option value="download">自动下载但不切换</option><option value="auto">自动更新</option></select></label>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={preferences.autoIndex} onChange={(event) => updatePreferences({ autoIndex: event.target.checked })} />保存世界书后自动更新索引</label>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={preferences.idleOnly} onChange={(event) => updatePreferences({ idleOnly: event.target.checked })} />仅空闲时运行全量重建</label>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -167,7 +158,7 @@ export function LocalModelsSection({ settings, updateSettings, embedded = false 
 
         {cards.length === 0 && (
           <div className="rounded-lg border border-dashed border-tavern-border p-4 text-sm text-tavern-text-muted">
-            官方在线目录当前没有已通过许可证与召回评测的模型包。可导入由轻语发布密钥签名的 <code>.qymodel</code>；不会接受任意 ONNX 文件。
+            官方在线目录当前没有可用模型包。可导入轻语签名的 <code>.qymodel</code> 离线包。
           </div>
         )}
 
@@ -185,12 +176,9 @@ export function LocalModelsSection({ settings, updateSettings, embedded = false 
                 {stateLabel(state)}{state === 'in_use' && item.updateAvailable ? ' · 有更新' : ''}
               </span>
             </div>
-            <div className="grid sm:grid-cols-2 gap-1 text-xs text-tavern-text-muted">
-              <span>{m.languages.join(' / ')} · {m.dtype.toUpperCase()} · {m.dimensions} 维</span>
-              <span>安装 {bytes(m.installedSize)} · 建议内存 {m.recommendedMemoryMb} MB</span>
-              <span>许可证：<a className="text-tavern-accent hover:underline" href={m.license.url}>{m.license.name}</a></span>
-              <span>版本 {m.version} · {m.architecture}</span>
-            </div>
+            <p className="text-xs text-tavern-text-muted">
+              {m.languages.join(' / ')} · {m.dimensions} 维 · {m.dtype.toUpperCase()} · 安装 {bytes(m.installedSize)} · 许可证：<a className="text-tavern-accent hover:underline" href={m.license.url}>{m.license.name}</a>
+            </p>
             {task && <div><div className="h-1.5 rounded bg-tavern-bg-hover overflow-hidden"><div className="h-full bg-tavern-accent" style={{ width: `${progress}%` }} /></div><p className="text-xs text-tavern-text-muted mt-1">{bytes(task.downloadedBytes)} / {bytes(task.totalBytes)} {task.speedBytesPerSecond ? `· ${bytes(task.speedBytesPerSecond)}/s` : ''}</p></div>}
             {item.error && <p className="text-xs text-tavern-danger">{item.error}</p>}
             <div className="flex flex-wrap gap-2">
@@ -206,6 +194,10 @@ export function LocalModelsSection({ settings, updateSettings, embedded = false 
             </div>
           </article>
         })}
+
+        <div className="flex flex-wrap gap-3 text-xs text-tavern-text-muted">
+          <label className="flex items-center gap-2"><input type="checkbox" checked={preferences.autoIndex} onChange={(event) => updatePreferences({ autoIndex: event.target.checked })} />{SEMANTIC_LABELS.autoIndex}</label>
+        </div>
 
         {tasks.length > 0 && <div className="border-t border-tavern-border-soft pt-3"><h3 className="text-sm font-medium mb-2">后台任务</h3><div className="space-y-1">{tasks.slice(0, 8).map((task) => <div key={task.taskId} className="flex items-center justify-between text-xs"><span>{task.modelId}@{task.version} · {taskLabel(task)}</span><span className={task.error ? 'text-tavern-danger' : 'text-tavern-text-muted'}>{task.error ?? (task.kind === 'index' ? `${task.downloadedBytes} / ${task.totalBytes} 本` : `${bytes(task.downloadedBytes)} / ${bytes(task.totalBytes)}`)}</span></div>)}</div></div>}
         {message && <p className={cn('text-xs', message.ok ? 'text-tavern-success' : 'text-tavern-danger')}>{message.text}</p>}

@@ -30,7 +30,7 @@
 | `session-isolation-model-bench.ts` | 会话隔离真实模型基准 | 见文件头 | `.poc-tmp/` |
 | `persona-injection-model-bench.ts` | 用户人设注入真机效果评测（off／system／separate／counter 四组对照） | 见文件头 | `output/persona-injection-model/` |
 | `spatial-ai-model-bench.ts`、`spatial-group-model-bench.ts`、`spatial-group-stage2-model-bench.ts`、`spatial-group-stage2-resume-bench.ts`、`spatial-group-stage3-model-bench.ts` | 空间画板／群聊各阶段真实模型基准 | 见文件头 | `.poc-tmp/` |
-| `g1-report.ts`、`g2-collect.ts`、`g2-collect.ps1`、`g2-progress.ts` | 动态上下文 G1／G2 取证报告与采集 | 见文件头 | `.poc-tmp/`、`output/` |
+| `g1-report.ts`、`g2-collect.ts`、`g2-collect.ps1` | 动态上下文 G1／G2 取证报告与采集 | 见文件头 | `.poc-tmp/`、`output/` |
 | `evaluate-active-profile.ps1` | 活跃连接档案评测包装 | `-Batches -Reps -Out [-NoGate]` | `-Out` 目录 |
 
 ## 3. 实时联验启动器（浏览器／Electron）

@@ -3,12 +3,23 @@ import type { LocalEmbeddingModelFile, LocalModelCatalog } from '../../../shared
 /**
  * 与已签名模型包分离的检索校准参数。模型包签名描述供应链内容；这里描述应用侧评测结果，
  * 可随召回评测迭代而不破坏既有离线包签名。
+ *
+ * 分域校准（语义检索质量优化方案·改动 C）：
+ * - similarityThreshold：世界书条目（文档）域，沿用既有评测校准；
+ * - factSimilarityThreshold：记忆事实（短句）域，由 tests/retrieval-eval 评测得出。
+ *   事实短句的相似度分布整体偏高，共用世界书阈值会让无关查询误报（评测负例误报率 1.0），
+ *   故单独抬高。未单独校准时回退世界书阈值（resolveSemanticThreshold）。
+ *
+ * 事实域校准来源：scripts/eval-retrieval.ts（2026-11-22，corpus.json + queries.jsonl，
+ * 取负例零误报下 recall@3 最优的最小阈值）：bge facts=0.5、e5 facts=0.9。
+ * 注：当前评测语料较小，世界书域阈值暂不据此改动，待更大真实语料复核后再迭代。
  */
 export const LOCAL_MODEL_RETRIEVAL_PROFILES: Readonly<Record<string, {
   similarityThreshold: number
+  factSimilarityThreshold?: number
 }>> = {
-  'bge-small-zh-v1.5@1.0.0': { similarityThreshold: 0.3 },
-  'multilingual-e5-small@1.0.0': { similarityThreshold: 0.8 },
+  'bge-small-zh-v1.5@1.0.0': { similarityThreshold: 0.3, factSimilarityThreshold: 0.5 },
+  'multilingual-e5-small@1.0.0': { similarityThreshold: 0.8, factSimilarityThreshold: 0.9 },
 }
 
 /** 发布目录公钥；私钥只存在于发布流程，不进入仓库。 */

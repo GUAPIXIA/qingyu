@@ -5,7 +5,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { getDefaultSettings } from '../../../shared/defaults'
 import { useSettingsStore } from '../../store/useSettingsStore'
-import type { LorebookIndexProgress } from '../../../shared/ipc-api'
 
 vi.mock('react-router-dom', () => ({
   useNavigate: vi.fn(() => vi.fn()),
@@ -23,9 +22,6 @@ vi.mock('../../lib/safeOps', () => ({
   safeSave: vi.fn(async (fn: () => Promise<void>) => await fn()),
 }))
 
-/** UEX-P1-28：捕获页面订阅的索引进度监听器（由 onIndexProgress mock 注入） */
-let indexProgressListener: ((progress: LorebookIndexProgress) => void) | null = null
-
 Object.defineProperty(window, 'api', {
   value: {
     lorebook: {
@@ -40,10 +36,7 @@ Object.defineProperty(window, 'api', {
       indexStatus: vi.fn(async () => ({})),
       indexLorebook: vi.fn(async () => ({ ok: true })),
       cancelIndex: vi.fn(async () => ({ ok: true })),
-      onIndexProgress: vi.fn((listener: (progress: LorebookIndexProgress) => void) => {
-        indexProgressListener = listener
-        return () => { indexProgressListener = null }
-      }),
+      onIndexProgress: vi.fn(() => () => {}),
     },
   },
 })
@@ -55,7 +48,6 @@ describe('LorebookPage', () => {
     // 展开集合等界面选项已持久化到 localStorage，用例间需隔离
     localStorage.clear()
     vi.clearAllMocks()
-    indexProgressListener = null
     useSettingsStore.setState({ settings: getDefaultSettings() })
   })
 
@@ -144,46 +136,39 @@ describe('LorebookPage', () => {
     await waitFor(() => expect(window.api.lorebook.save).toHaveBeenCalled())
   })
 
-  it('批量将符合条件的关键词条目改为混合匹配，保存完成后再生成索引', async () => {
+  it('零配置收敛：手动索引/批量语义入口退场，AI 辅助折叠，未索引书自动建立索引', async () => {
     vi.mocked(window.api.lorebook.list).mockResolvedValueOnce([{
-      id: 'batch-book',
-      name: '批量测试世界书',
+      id: 'auto-book',
+      name: '自动索引世界书',
       description: '',
       enabled: true,
       scanDepth: 4,
       entries: [
-        { id: 'eligible', keywords: ['王城'], content: '王城设定', position: 'before_char', order: 100, probability: 100, enabled: true, matchMode: 'keyword' },
-        { id: 'disabled', keywords: ['禁用'], content: '禁用设定', position: 'before_char', order: 100, probability: 100, enabled: false, matchMode: 'keyword' },
-        { id: 'empty', keywords: ['空'], content: '  ', position: 'before_char', order: 100, probability: 100, enabled: true, matchMode: 'keyword' },
-        { id: 'semantic', keywords: ['语义'], content: '已有语义', position: 'before_char', order: 100, probability: 100, enabled: true, matchMode: 'semantic' },
+        { id: 'eligible', keywords: ['王城'], content: '王城设定', position: 'before_char', order: 100, probability: 100, enabled: true, matchMode: 'both' },
       ],
     }])
-    vi.mocked(window.api.lorebook.save).mockResolvedValue({ revision: 1 })
+    vi.mocked(window.api.embedding.indexStatus).mockResolvedValue({
+      'auto-book': { indexed: 0, model: '', updatedAt: 0, stale: 0 },
+    })
     vi.mocked(window.api.embedding.indexLorebook).mockResolvedValue({ ok: true })
 
     render(<LorebookPage />)
-    const semanticGroup = await screen.findByRole('group', { name: '语义索引操作' })
-    const batchButton = within(semanticGroup).getByRole('button', { name: /批量启用语义 1/ })
-    expect(within(semanticGroup).getByRole('button', { name: '生成语义索引' })).toBeInTheDocument()
-    fireEvent.click(batchButton)
-
-    const dialog = screen.getByRole('dialog', { name: '批量启用语义匹配' })
-    expect(screen.getByText('1 个条目')).toBeInTheDocument()
-    expect(screen.getByText(/不会修改已禁用、正文为空/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '修改并生成索引' }))
-
+    await screen.findByText('王城设定')
+    expect(screen.queryByRole('button', { name: '生成语义索引' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /批量启用语义/ })).toBeNull()
+    expect(screen.queryByRole('group', { name: '语义索引操作' })).toBeNull()
+    expect(screen.getByText('AI 辅助')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '生成中文触发词' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'AI 扩词' })).toBeInTheDocument()
+    // 显示回归：浮层必须自撑宽度（w-max）且菜单项不换行，避免被 summary 宽度挤成竖排字
+    const menu = screen.getByText('AI 辅助').closest('details')!.querySelector('div.absolute')!
+    expect(menu.className).toContain('w-max')
+    expect(screen.getByRole('button', { name: '生成中文触发词' }).className).toContain('whitespace-nowrap')
+    expect(screen.getByRole('button', { name: 'AI 扩词' }).className).toContain('whitespace-nowrap')
     await waitFor(() => expect(window.api.embedding.indexLorebook).toHaveBeenCalledWith(
-      'batch-book',
+      'auto-book',
       expect.objectContaining({ model: 'nomic-embed-text' }),
     ))
-    const saved = vi.mocked(window.api.lorebook.save).mock.calls[0][0]
-    expect(saved.entries.find((entry) => entry.id === 'eligible')?.matchMode).toBe('both')
-    expect(saved.entries.find((entry) => entry.id === 'disabled')?.matchMode).toBe('keyword')
-    expect(saved.entries.find((entry) => entry.id === 'empty')?.matchMode).toBe('keyword')
-    expect(saved.entries.find((entry) => entry.id === 'semantic')?.matchMode).toBe('semantic')
-    expect(vi.mocked(window.api.lorebook.save).mock.invocationCallOrder[0])
-      .toBeLessThan(vi.mocked(window.api.embedding.indexLorebook).mock.invocationCallOrder[0])
-    expect(dialog).not.toBeInTheDocument()
   })
 
   it('UEX-P1-22：新建保存失败时移除乐观新建的世界书并给出错误提示', async () => {
@@ -225,74 +210,82 @@ describe('LorebookPage', () => {
     expect(screen.getByText('已保留扩展字段')).toBeInTheDocument()
   })
 
-  it('UEX-P1-28：索引进度显示 x/y、条目名与百分比，完成后收起并保留「已索引 N 个条目」', async () => {
+  it('零配置收敛：纯关键词书不触发索引也不报错，被动提示仅关键词匹配', async () => {
     vi.mocked(window.api.lorebook.list).mockResolvedValueOnce([{
-      id: 'progress-book',
-      name: '进度世界书',
+      id: 'kw-book',
+      name: '纯关键词世界书',
       description: '',
       enabled: true,
       scanDepth: 4,
       entries: [
-        { id: 'e1', keywords: ['王城'], content: '王城设定', position: 'before_char', order: 100, probability: 100, enabled: true, matchMode: 'both' },
-        { id: 'e2', keywords: ['森林'], content: '森林设定', position: 'before_char', order: 100, probability: 100, enabled: true, matchMode: 'both' },
-        { id: 'e3', keywords: ['河流'], content: '河流设定', position: 'before_char', order: 100, probability: 100, enabled: true, matchMode: 'both' },
+        { id: 'kw', keywords: ['王城'], content: '王城设定', position: 'before_char', order: 100, probability: 100, enabled: true, matchMode: 'keyword' },
       ],
     }])
     vi.mocked(window.api.embedding.indexStatus).mockResolvedValue({
-      'progress-book': { indexed: 3, model: 'bge-small-zh@1.2.3', updatedAt: 1, stale: 0 },
+      'kw-book': { indexed: 0, model: '', updatedAt: 0, stale: 0 },
     })
-    let resolveIndex!: (result: { ok: boolean; canceled?: boolean; total?: number; indexed?: number; failed?: number }) => void
-    vi.mocked(window.api.embedding.indexLorebook).mockImplementationOnce(() => new Promise((resolve) => { resolveIndex = resolve }))
 
     render(<LorebookPage />)
-    const semanticGroup = await screen.findByRole('group', { name: '语义索引操作' })
-    fireEvent.click(within(semanticGroup).getByRole('button', { name: '生成语义索引' }))
-
-    // 逐条目进度：x/y + 条目名 + 百分比（进度条样式对齐角色批量导入）
-    act(() => { indexProgressListener?.({ lorebookId: 'progress-book', current: 1, total: 3, entryName: '王城' }) })
-    const progress = screen.getByRole('status', { name: '语义索引进度' })
-    expect(progress.textContent).toContain('索引中 1 / 3')
-    expect(within(progress).getByText('王城')).toBeInTheDocument()
-    expect(progress.textContent).toContain('33%')
-    const bar = progress.querySelector('[style*="width"]') as HTMLElement
-    expect(bar.style.width).toBe('33%')
-    expect(within(progress).getByRole('button', { name: '取消索引' })).toBeInTheDocument()
-
-    // 完成后进度区收起，保留「已索引 N 个条目」
-    await act(async () => { resolveIndex({ ok: true, canceled: false, total: 3, indexed: 3, failed: 0 }) })
-    expect(screen.queryByRole('status', { name: '语义索引进度' })).not.toBeInTheDocument()
-    expect(await screen.findByText('已索引 3 个条目')).toBeInTheDocument()
+    await screen.findByText('王城设定')
+    expect(await screen.findByText('当前条目仅关键词匹配，智能匹配不参与')).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(window.api.embedding.indexLorebook).not.toHaveBeenCalled()
+    expect(screen.queryByText(/没有可索引的条目/)).toBeNull()
   })
 
-  it('UEX-P1-28：取消后结果条「已取消：已索引 x/y」，手动关闭前不消失', async () => {
+  it('零配置收敛：v1 索引静默自动升级，状态行被动展示已索引数', async () => {
     vi.mocked(window.api.lorebook.list).mockResolvedValueOnce([{
-      id: 'cancel-book',
-      name: '取消世界书',
+      id: 'upgrade-book',
+      name: '升级世界书',
       description: '',
       enabled: true,
       scanDepth: 4,
       entries: [
         { id: 'e1', keywords: ['王城'], content: '王城设定', position: 'before_char', order: 100, probability: 100, enabled: true, matchMode: 'both' },
-        { id: 'e2', keywords: ['森林'], content: '森林设定', position: 'before_char', order: 100, probability: 100, enabled: true, matchMode: 'both' },
-        { id: 'e3', keywords: ['河流'], content: '河流设定', position: 'before_char', order: 100, probability: 100, enabled: true, matchMode: 'both' },
       ],
     }])
-    vi.mocked(window.api.embedding.indexLorebook).mockResolvedValueOnce({ ok: true, canceled: true, total: 3, indexed: 1 })
+    vi.mocked(window.api.embedding.indexStatus).mockResolvedValue({
+      'upgrade-book': { indexed: 1, model: 'bge-small-zh@1.0.0', updatedAt: 1, stale: 2, upgradeRequired: true },
+    })
+    vi.mocked(window.api.embedding.indexLorebook).mockResolvedValue({ ok: true })
 
     render(<LorebookPage />)
-    const semanticGroup = await screen.findByRole('group', { name: '语义索引操作' })
-    fireEvent.click(within(semanticGroup).getByRole('button', { name: '生成语义索引' }))
-
-    // 取消汇总（已完成条目已保留），手动关闭前不自动消失
-    expect(await screen.findByText('已取消：已索引 1/3')).toBeInTheDocument()
-    expect(screen.getByText('（已完成条目已保留）')).toBeInTheDocument()
-    await new Promise((resolve) => setTimeout(resolve, 30))
-    expect(screen.getByText('已取消：已索引 1/3')).toBeInTheDocument()
-    fireEvent.click(screen.getByTitle('关闭'))
-    expect(screen.queryByText('已取消：已索引 1/3')).not.toBeInTheDocument()
+    await screen.findByText('王城设定')
+    expect(screen.queryByText(/索引格式需升级/)).toBeNull()
+    expect(screen.queryByText(/条已过期/)).toBeNull()
+    expect(screen.queryByText(/未索引/)).toBeNull()
+    await waitFor(() => expect(window.api.embedding.indexLorebook).toHaveBeenCalledWith('upgrade-book', expect.any(Object)))
+    expect(await screen.findByText(/智能匹配已就绪 · 已索引 1 条/)).toBeInTheDocument()
   })
 
-  it('UEX-P1-28：索引期间禁用全部入口（防重入），「取消索引」触发幂等取消', async () => {
+  it('零配置收敛：索引期间仅「更新中」微状态，进度条与取消入口下沉高级', async () => {
+    vi.mocked(window.api.lorebook.list).mockResolvedValueOnce([{
+      id: 'micro-book',
+      name: '微状态世界书',
+      description: '',
+      enabled: true,
+      scanDepth: 4,
+      entries: [
+        { id: 'e1', keywords: ['王城'], content: '王城设定', position: 'before_char', order: 100, probability: 100, enabled: true, matchMode: 'both' },
+      ],
+    }])
+    vi.mocked(window.api.embedding.indexStatus).mockResolvedValue({
+      'micro-book': { indexed: 0, model: '', updatedAt: 0, stale: 0 },
+    })
+    let resolveIndex!: (result: { ok: boolean }) => void
+    vi.mocked(window.api.embedding.indexLorebook).mockImplementationOnce(() => new Promise((resolve) => { resolveIndex = resolve }))
+
+    render(<LorebookPage />)
+    await screen.findByText('王城设定')
+    await waitFor(() => expect(window.api.embedding.indexLorebook).toHaveBeenCalledTimes(1))
+    expect(screen.getByText('更新中…')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '取消索引' })).toBeNull()
+    expect(screen.queryByRole('status', { name: '语义索引进度' })).toBeNull()
+    await act(async () => { resolveIndex({ ok: true }) })
+    await waitFor(() => expect(screen.queryByText('更新中…')).toBeNull())
+  })
+
+  it('零配置收敛：自动索引防重入，同一书+模型仅触发一次', async () => {
     vi.mocked(window.api.lorebook.list).mockResolvedValueOnce([{
       id: 'guard-book',
       name: '防重入世界书',
@@ -300,32 +293,21 @@ describe('LorebookPage', () => {
       enabled: true,
       scanDepth: 4,
       entries: [
-        { id: 'kw', keywords: ['王城'], content: '仅关键词', position: 'before_char', order: 100, probability: 100, enabled: true, matchMode: 'keyword' },
+        { id: 'e1', keywords: ['王城'], content: '王城设定', position: 'before_char', order: 100, probability: 100, enabled: true, matchMode: 'both' },
+        { id: 'e2', keywords: ['森林'], content: '森林设定', position: 'before_char', order: 100, probability: 100, enabled: true, matchMode: 'both' },
       ],
     }])
-    let resolveIndex!: (result: { ok: boolean; canceled?: boolean; total?: number; indexed?: number }) => void
+    vi.mocked(window.api.embedding.indexStatus).mockResolvedValue({
+      'guard-book': { indexed: 0, model: '', updatedAt: 0, stale: 0 },
+    })
+    let resolveIndex!: (result: { ok: boolean }) => void
     vi.mocked(window.api.embedding.indexLorebook).mockImplementationOnce(() => new Promise((resolve) => { resolveIndex = resolve }))
 
     render(<LorebookPage />)
-    const semanticGroup = await screen.findByRole('group', { name: '语义索引操作' })
-    const batchButton = within(semanticGroup).getByRole('button', { name: /批量启用语义/ })
-    expect(batchButton).not.toBeDisabled()
-
-    fireEvent.click(within(semanticGroup).getByRole('button', { name: '生成语义索引' }))
+    await screen.findByText('王城设定')
     await waitFor(() => expect(window.api.embedding.indexLorebook).toHaveBeenCalledTimes(1))
-
-    // 防重入：单条索引入口（索引中…）与批量启用语义（含批量启用后的自动索引）全部禁用
-    const indexingButton = within(semanticGroup).getByRole('button', { name: /索引中/ })
-    expect(indexingButton).toBeDisabled()
-    expect(batchButton).toBeDisabled()
-    fireEvent.click(indexingButton)
+    await new Promise((resolve) => setTimeout(resolve, 30))
     expect(window.api.embedding.indexLorebook).toHaveBeenCalledTimes(1)
-
-    // 取消（主进程侧幂等）；点击后按钮进入「正在取消…」并禁用
-    fireEvent.click(screen.getByRole('button', { name: '取消索引' }))
-    await waitFor(() => expect(window.api.embedding.cancelIndex).toHaveBeenCalledWith('guard-book'))
-    expect(screen.getByRole('button', { name: '正在取消…' })).toBeDisabled()
-    await act(async () => { resolveIndex({ ok: true, canceled: true, total: 1, indexed: 0 }) })
-    expect(await screen.findByText('已取消：已索引 0/1')).toBeInTheDocument()
+    await act(async () => { resolveIndex({ ok: true }) })
   })
 })

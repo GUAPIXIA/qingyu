@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cosineSimilarity, l2Normalize, dotProduct, topKSimilar } from '../../../shared/chat-core/vector'
+import { cosineSimilarity, l2Normalize, dotProduct, topKSimilar, topKSimilarNormalized } from '../../../shared/chat-core/vector'
 
 describe('cosineSimilarity', () => {
   it('相同方向向量相似度为 1', () => {
@@ -113,5 +113,38 @@ describe('topKSimilar', () => {
     const hits = topKSimilar([1, 0], scaled, 2)
     expect(hits.map((h) => h.id)).toEqual(['a', 'b'])
     expect(hits[0].score).toBeCloseTo(1)
+  })
+})
+
+describe('topKSimilarNormalized（已归一化快速路径，P5）', () => {
+  const items = [
+    { id: 'a', vector: l2Normalize([1, 0]) },
+    { id: 'b', vector: l2Normalize([0.9, 0.1]) },
+    { id: 'c', vector: l2Normalize([0.1, 0.9]) },
+    { id: 'd', vector: l2Normalize([-1, 0]) },
+  ]
+  const query = l2Normalize([1, 0])
+
+  it('与 topKSimilar 在归一化输入上结果完全一致', () => {
+    for (const k of [0, 1, 2, 10]) {
+      for (const minScore of [-1, 0, 0.5, 0.9]) {
+        expect(topKSimilarNormalized(query, items, k, minScore))
+          .toEqual(topKSimilar(query, items, k, minScore))
+      }
+    }
+  })
+
+  it('按相似度降序返回 topK 且分数为余弦', () => {
+    const hits = topKSimilarNormalized(query, items, 2)
+    expect(hits.map((h) => h.id)).toEqual(['a', 'b'])
+    expect(hits[0].score).toBeCloseTo(1)
+  })
+
+  it('空集合 / 空查询 / 维度不匹配 / k≤0 边界与 topKSimilar 一致', () => {
+    expect(topKSimilarNormalized(query, [], 3)).toEqual([])
+    expect(topKSimilarNormalized([], items, 3)).toEqual([])
+    expect(topKSimilarNormalized(query, [{ id: 'x', vector: [1, 0, 0] }], 3)).toEqual([])
+    expect(topKSimilarNormalized(query, items, 0)).toEqual([])
+    expect(topKSimilarNormalized(query, items, -2)).toEqual([])
   })
 })

@@ -23,7 +23,7 @@ export type DataDomain = 'settings' | 'characters' | 'lorebooks' | 'sessions'
 
 /** 各数据域当前最新版本号 */
 const LATEST_VERSION: Record<DataDomain, number> = {
-  settings: 5,
+  settings: 6,
   characters: 1,
   lorebooks: 1,
   sessions: 2,
@@ -62,6 +62,11 @@ const MIGRATIONS: Record<DataDomain, Migration[]> = {
       from: 4,
       to: 5,
       run: migrateSettingsV4ToV5,
+    },
+    {
+      from: 5,
+      to: 6,
+      run: migrateSettingsV5ToV6,
     },
   ],
   characters: [],
@@ -187,6 +192,24 @@ export interface MigrationCredentialAccess {
 let credentialAccess: MigrationCredentialAccess | null = null
 
 /** 注册/清除迁移链的凭据访问实现（传 null 恢复未注册态） */
+/**
+ * v5→v6 语义收敛（零配置收敛方案 A4）：默认开启。
+ * 仅 retrievalMode==='lexical' 视为用户显式关闭；其余（含从未选择过的旧默认 enabled:false）
+ * 统一 enabled:true + retrievalMode:'auto'；legacy local/remote 映射为 auto，provider 原值保留。
+ * 幂等：重复执行结果一致；不触碰凭据字段。
+ */
+function migrateSettingsV5ToV6(data: unknown): unknown {
+  const raw = { ...(data ?? {}) } as Record<string, unknown>
+  const localModels = { ...((raw.localModels ?? {}) as Record<string, unknown>) }
+  if (localModels.retrievalMode === 'lexical') return raw
+  localModels.retrievalMode = 'auto'
+  raw.localModels = localModels
+  raw.semanticTrigger = { ...((raw.semanticTrigger ?? {}) as Record<string, unknown>), enabled: true }
+  // A4：被默认开启的迁移用户首进设置页给一条可关闭 toast（一次性标记，渲染层消费后清除）。
+  raw.semanticConvergenceNoticePending = true
+  return raw
+}
+
 export function setMigrationCredentialAccess(access: MigrationCredentialAccess | null): void {
   credentialAccess = access
 }

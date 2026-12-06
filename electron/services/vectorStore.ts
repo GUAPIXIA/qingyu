@@ -2,13 +2,16 @@
  * 向量索引持久化（轻量 JSON 文件方案，零原生依赖）
  *
  * 数据目录：data/vectors/<lorebookId>.json
- * 每个世界书一个索引文件，存条目 id → 归一化向量（L2 归一化后余弦 = 点积）。
+ * 每个世界书一个索引文件。v2（语义检索质量优化方案·改动 A）：
+ * 条目 id → chunk 向量数组（每个 chunk 存储前 L2 归一化，检索时直接点积、按条目取 max）。
+ * v1（一条目一向量，质心合并）索引由 isVectorIndexCompatible 判不兼容，需重建。
  */
 
 import { join } from 'node:path'
 import { existsSync, readdirSync } from 'node:fs'
 import { DIRS, readJson, writeJson, removeFile } from './storage'
 import { l2Normalize } from '../../shared/chat-core/vector'
+import { VECTOR_INDEX_VERSION } from '../../shared/chat-core/embeddingPolicy'
 import { createLogger } from './logger'
 
 const log = createLogger('vectorStore')
@@ -20,8 +23,8 @@ export interface VectorIndex {
   modelId?: string
   modelVersion?: string
   dimensions?: number
-  /** 条目 id → 归一化向量 */
-  entries: Record<string, number[]>
+  /** 条目 id → chunk 向量数组（v2；每个 chunk 已归一化，顺序即切片顺序） */
+  entries: Record<string, number[][]>
   updatedAt: number
   /** 生成该索引时读取到的世界书修订号；增量更新完成后同步推进。 */
   sourceRevision?: number
@@ -29,7 +32,7 @@ export interface VectorIndex {
   stale?: string[]
 }
 
-const CURRENT_VERSION = 1
+const CURRENT_VERSION = VECTOR_INDEX_VERSION
 
 export interface VectorSpace {
   provider: 'openai' | 'ollama' | 'local'
@@ -106,29 +109,39 @@ export function getVectorIndexes(lorebookIds: string[]): Map<string, VectorIndex
   return result
 }
 
+/** 归一化一组 chunk 向量：逐片 L2 归一化 + 维度一致性过滤（空片/异维片丢弃）。 */
+function normalizeChunkVectors(chunks: number[][], expectedDim: number | null): { vectors: number[][]; dim: number | null } {
+  const vectors: number[][] = []
+  let dim = expectedDim
+  for (const chunk of chunks) {
+    if (!Array.isArray(chunk) || chunk.length === 0) continue
+    if (dim === null) dim = chunk.length
+    else if (chunk.length !== dim) continue
+    vectors.push(l2Normalize(chunk))
+  }
+  return { vectors, dim }
+}
+
 /**
- * 保存向量索引。vectors 会在存储前做 L2 归一化（检索时直接点积）。
+ * 保存向量索引（v2：条目 id → chunk 向量数组）。每个 chunk 存储前 L2 归一化（检索时直接点积）。
+ * 同一索引内所有 chunk 维度必须一致（不一致说明嵌入服务配置变更，异维片丢弃）。
  * @param partial 为 null 时清空该世界书的索引
  */
 export function saveVectorIndex(
   lorebookId: string,
   model: string,
-  vectors: Record<string, number[]>,
+  vectors: Record<string, number[][]>,
   space?: VectorSpace,
   sourceRevision?: number,
 ): VectorIndex {
-  const normalized: Record<string, number[]> = {}
+  const normalized: Record<string, number[][]> = {}
   let dim: number | null = null
-  for (const [id, v] of Object.entries(vectors)) {
-    if (Array.isArray(v) && v.length > 0) {
-      // 维度一致性检查：同一索引内向量维度必须一致（不一致说明嵌入服务配置变更）
-      if (dim === null) dim = v.length
-      else if (v.length !== dim) {
-        log.warn('向量维度不一致，已跳过该条目', { lorebookId, id, dim: v.length, expected: dim })
-        continue
-      }
-      normalized[id] = l2Normalize(v)
-    }
+  for (const [id, chunks] of Object.entries(vectors)) {
+    if (!Array.isArray(chunks)) continue
+    const result = normalizeChunkVectors(chunks, dim)
+    dim = result.dim
+    if (result.vectors.length > 0) normalized[id] = result.vectors
+    else if (chunks.length > 0) log.warn('向量维度不一致或为空，已跳过该条目', { lorebookId, id })
   }
   const index: VectorIndex = {
     version: CURRENT_VERSION,
@@ -155,7 +168,7 @@ export function saveVectorIndex(
 export function patchVectorIndex(
   lorebookId: string,
   model: string,
-  vectors: Record<string, number[]>,
+  vectors: Record<string, number[][]>,
   removeIds: string[],
   space?: VectorSpace,
   sourceRevision?: number,
@@ -164,20 +177,19 @@ export function patchVectorIndex(
   if (!current || current.model !== model) return null
   const entries = { ...current.entries }
   for (const id of removeIds) delete entries[id]
-  const expectedDimensions = current.dimensions
-  for (const [id, vector] of Object.entries(vectors)) {
-    if (!Array.isArray(vector) || vector.length === 0) continue
-    if (expectedDimensions && vector.length !== expectedDimensions) {
-      log.warn('增量向量维度不一致，已跳过该条目', { lorebookId, id, dimensions: vector.length, expectedDimensions })
-      continue
-    }
-    entries[id] = l2Normalize(vector)
+  const expectedDimensions = current.dimensions ?? null
+  for (const [id, chunks] of Object.entries(vectors)) {
+    if (!Array.isArray(chunks)) continue
+    const result = normalizeChunkVectors(chunks, expectedDimensions)
+    if (result.vectors.length === 0) continue
+    entries[id] = result.vectors
   }
   const touched = new Set([...removeIds, ...Object.keys(vectors)])
   const updated: VectorIndex = {
     ...current,
+    version: CURRENT_VERSION,
     entries,
-    dimensions: current.dimensions ?? Object.values(entries)[0]?.length,
+    dimensions: current.dimensions ?? Object.values(entries)[0]?.[0]?.length,
     updatedAt: Date.now(),
     sourceRevision,
     stale: (current.stale ?? []).filter((id) => !touched.has(id)),
@@ -201,6 +213,17 @@ export function removeVectorIndex(lorebookId: string): void {
 export function countIndexedEntries(lorebookId: string, space?: VectorSpace): number {
   const index = getVectorIndex(lorebookId, space)
   return index ? Object.keys(index.entries).length : 0
+}
+
+/** 统计索引中 chunk 向量总数（v2 状态展示用；v1 文件按条目数近似） */
+export function countIndexedChunks(lorebookId: string, space?: VectorSpace): number {
+  const index = getVectorIndex(lorebookId, space)
+  if (!index) return 0
+  let count = 0
+  for (const chunks of Object.values(index.entries)) {
+    count += Array.isArray(chunks) ? chunks.length : 0
+  }
+  return count
 }
 
 /**

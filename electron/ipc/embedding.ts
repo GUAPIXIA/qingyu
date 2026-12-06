@@ -20,7 +20,13 @@ import { IPC_EVENTS } from '../../shared/ipc-channels'
 import { createLogger } from '../services/logger'
 import type { Lorebook, LoreEntry } from '../../shared/types'
 import type { VectorIndex, VectorSpace } from '../services/vectorStore'
-import { topKSimilar } from '../../shared/chat-core/vector'
+import { topKSimilar, topKSimilarNormalized, l2Normalize, type SimilarityHit } from '../../shared/chat-core/vector'
+import {
+  expandEntryChunks,
+  aggregateEntryScores,
+  rankEntryAggregates,
+  type SemanticEntryChunkMeta,
+} from '../../shared/chat-core/semanticRetrieval'
 import { getLocalModelManager } from './localModels'
 import { readSettingsFromDisk, restoreSecrets } from './settings'
 import { LOCAL_MODEL_RETRIEVAL_PROFILES } from '../services/localModels/catalog'
@@ -28,11 +34,13 @@ import { embedLorebookEntries } from '../services/lorebookEmbeddingIndex'
 import { isLoreEntrySemanticEligible } from '../../shared/lorebookEmbedding'
 import {
   REMOTE_INDEX_CHUNK_CHARS as SHARED_REMOTE_INDEX_CHUNK_CHARS,
+  VECTOR_INDEX_VERSION,
   mapFactSearchHits as mapFactSearchHitsShared,
   isSemanticEligible as isSemanticEligibleShared,
   vectorSpaceFromConfig as vectorSpaceFromConfigShared,
   isVectorIndexCompatible as isVectorIndexCompatibleShared,
   resolveSemanticThreshold as resolveSemanticThresholdShared,
+  type SemanticRetrievalDomain,
 } from '../../shared/chat-core/embeddingPolicy'
 
 const log = createLogger('embedding-ipc')
@@ -61,7 +69,7 @@ export function vectorSpaceFromConfig(config: EmbeddingConfig): VectorSpace {
   return vectorSpaceFromConfigShared(config) as VectorSpace
 }
 
-export function isVectorIndexCompatible(index: Pick<VectorIndex, 'model' | 'provider' | 'modelId' | 'modelVersion'>, config: Pick<EmbeddingConfig, 'model'> & Partial<Pick<EmbeddingConfig, 'provider'>>): boolean {
+export function isVectorIndexCompatible(index: Pick<VectorIndex, 'model' | 'provider' | 'modelId' | 'modelVersion'> & { version?: number }, config: Pick<EmbeddingConfig, 'model'> & Partial<Pick<EmbeddingConfig, 'provider'>>): boolean {
   return isVectorIndexCompatibleShared(index, config)
 }
 
@@ -73,9 +81,9 @@ function readLorebook(id: string): Lorebook | null {
 
 const REMOTE_INDEX_CHUNK_CHARS = SHARED_REMOTE_INDEX_CHUNK_CHARS
 
-/** 手动阈值优先；自动模式按已评测的本地模型校准，未知模型使用保守通用值。 */
-export function resolveSemanticThreshold(config: EmbeddingConfig, requested?: number): number {
-  return resolveSemanticThresholdShared(config, requested, LOCAL_MODEL_RETRIEVAL_PROFILES)
+/** 手动阈值优先；自动模式按已评测的本地模型校准（分域），未知模型使用保守通用值。 */
+export function resolveSemanticThreshold(config: EmbeddingConfig, requested?: number, domain: SemanticRetrievalDomain = 'lore'): number {
+  return resolveSemanticThresholdShared(config, requested, LOCAL_MODEL_RETRIEVAL_PROFILES, domain)
 }
 
 function resolveIndexChunkChars(config: EmbeddingConfig): number {
@@ -153,6 +161,9 @@ export async function indexLorebookWithConfig(
       chunks: embedded.chunkCount,
       revision: lb.runtime?.revision,
     })
+    if (embedded.truncatedIds.length > 0) {
+      log.warn('部分条目超出切片保护线，中段内容未被索引覆盖', { lorebookId, truncatedIds: embedded.truncatedIds })
+    }
     return { ok: true, canceled: embedded.canceled, total: allEligible.length, indexed: completedIds.length, failed: embedded.failed }
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
@@ -204,6 +215,10 @@ export interface SemanticHit {
   score: number
   /** 条目手写摘要（阶段三：预算紧张时代替全文注入） */
   summary?: string
+  /** v2 chunk 索引：命中分最高的切片下标（诊断用） */
+  bestChunkIndex?: number
+  /** v2 chunk 索引：该条目切片总数（诊断用） */
+  chunkCount?: number
 }
 
 /**
@@ -266,12 +281,19 @@ export function registerEmbeddingIPC(ipcMain: IpcMain): void {
   // 查询索引状态
   ipcMain.handle('embedding:indexStatus', async (_e, lorebookIds: string[], config?: EmbeddingConfig) => {
     const space = config && isEmbeddingConfigured(config) ? vectorSpaceFromConfig(config) : undefined
-    const result: Record<string, { indexed: number; model: string; updatedAt: number; stale: number }> = {}
+    const result: Record<string, { indexed: number; model: string; updatedAt: number; stale: number; upgradeRequired?: boolean }> = {}
     for (const id of lorebookIds) {
       safeId(id)
       const index = getVectorIndex(id, space)
       result[id] = index
-        ? { indexed: countIndexedEntries(id, space), model: index.model, updatedAt: index.updatedAt, stale: countStaleEntries(id, space) }
+        ? {
+            indexed: countIndexedEntries(id, space),
+            model: index.model,
+            updatedAt: index.updatedAt,
+            stale: countStaleEntries(id, space),
+            // v1（质心）索引需重建为 v2（chunk）：UI 显示"索引格式需升级"
+            upgradeRequired: (index.version ?? 1) !== VECTOR_INDEX_VERSION,
+          }
         : { indexed: 0, model: '', updatedAt: 0, stale: 0 }
     }
     return result
@@ -305,7 +327,8 @@ export function registerEmbeddingIPC(ipcMain: IpcMain): void {
     maxResults?: number
   }) => {
     const { query, facts, vectors, config } = payload
-    const threshold = resolveSemanticThreshold(config, payload.threshold)
+    // 事实域独立校准阈值（短句与世界书文档的相似度分布不同）
+    const threshold = resolveSemanticThreshold(config, payload.threshold, 'facts')
     const maxResults = typeof payload.maxResults === 'number' ? payload.maxResults : 3
     if (!query?.trim() || !isEmbeddingConfigured(config)) return []
     if (!Array.isArray(facts) || facts.length === 0 || !Array.isArray(vectors) || vectors.length !== facts.length) return []
@@ -313,6 +336,8 @@ export function registerEmbeddingIPC(ipcMain: IpcMain): void {
       const [queryVec] = await embedWithProvider(config, [query], 'query')
       if (!queryVec || queryVec.length === 0) return []
       const items = facts.map((_, i) => ({ id: String(i), vector: vectors[i] ?? [] }))
+      // 事实向量可能来自旧版本会话（未归一化），保留通用 topKSimilar 以兼容；
+      // 新写入的事实向量已在渲染层存前归一化（vectorizeSessionFacts）。
       const hits = topKSimilar(queryVec, items, maxResults, threshold)
       return mapFactSearchHits(hits, facts)
     } catch (e) {
@@ -321,7 +346,9 @@ export function registerEmbeddingIPC(ipcMain: IpcMain): void {
     }
   })
 
-  // 语义检索：扫描文本 → 向量 → 与各世界书条目余弦相似 → topK
+  // 语义检索：扫描文本 → 向量 → 与各世界书条目 chunk 向量余弦相似 → 条目级 max 聚合 → topK
+  // v2（改动 A）：条目按 chunk 展开检索，条目分 = 各 chunk 最高分——多主题长条目不再被质心稀释。
+  // 双查询（改动 B）：主查询（窗口扫描文本）+ 次查询（末条用户消息）一次批量嵌入，按条目 max 融合。
   ipcMain.handle('embedding:semanticSearch', async (
     _e,
     payload: {
@@ -330,9 +357,10 @@ export function registerEmbeddingIPC(ipcMain: IpcMain): void {
       config: EmbeddingConfig
       threshold?: number
       maxResults?: number
+      secondaryQuery?: string
     },
   ) => {
-    const { scanText, lorebookIds, config } = payload
+    const { scanText, lorebookIds, config, secondaryQuery } = payload
     const threshold = resolveSemanticThreshold(config, payload.threshold)
     const maxResults = typeof payload.maxResults === 'number' ? payload.maxResults : 3
 
@@ -341,55 +369,59 @@ export function registerEmbeddingIPC(ipcMain: IpcMain): void {
     if (lorebookIds.length === 0) return []
 
     try {
-      // 1. 收集可参与语义匹配的条目（enabled + matchMode 语义相关）
-      const indexed: { lb: Lorebook; vectors: Record<string, number[]> }[] = []
+      // 1. 收集可参与语义匹配的条目（enabled + matchMode 语义相关 + v2 兼容索引；stale 一并取出复用）
+      const indexed: { lb: Lorebook; vectors: Record<string, number[][]>; stale: Set<string> }[] = []
       for (const id of lorebookIds) {
         const lb = readLorebook(id)
         const index = getVectorIndex(id, vectorSpaceFromConfig(config))
         if (!lb || !index || !isVectorIndexCompatible(index, config)) continue
-        indexed.push({ lb, vectors: index.entries })
+        indexed.push({ lb, vectors: index.entries, stale: new Set(index.stale ?? []) })
       }
       if (indexed.length === 0) return []
 
-      // 2. 扫描文本嵌入
-      const [queryVec] = await embedWithProvider(config, [scanText], 'query')
-      if (!queryVec || queryVec.length === 0) return []
+      // 2. 查询文本批量嵌入（主查询 + 次查询一次调用，不增加 API 往返）；
+      //    远端提供方不保证归一化，查询侧统一归一化一次，检索走点积快速路径。
+      const queries = [scanText]
+      const secondary = secondaryQuery?.trim()
+      if (secondary && secondary !== scanText.trim()) queries.push(secondary)
+      const queryVecs = (await embedWithProvider(config, queries, 'query')).map((vec) => l2Normalize(vec))
+      if (queryVecs.length === 0 || queryVecs[0].length === 0) return []
 
-      // 3. 逐条目相似度检索（跳过已标记过期的条目，避免旧向量误导）
-      const pool: { id: string; lbId: string; score: number }[] = []
-      for (const { lb, vectors } of indexed) {
-        const index = getVectorIndex(lb.id, vectorSpaceFromConfig(config))
-        const stale = new Set(index?.stale ?? [])
-        const items = lb.entries
-          .filter((e) => e.enabled && isSemanticEligible(e) && vectors[e.id] && !stale.has(e.id))
-          .map((e) => ({ id: `${lb.id}:${e.id}`, vector: vectors[e.id] }))
-        const hits = topKSimilar(queryVec, items, maxResults * 2, threshold)
-        for (const hit of hits) {
-          const [lbId, entryId] = hit.id.split(':')
-          pool.push({ id: entryId, lbId, score: hit.score })
+      // 3. 逐条目 chunk 展开 → 每个查询各取候选 → 按条目聚合 max 分（共用 shared 纯函数，评测同口径）
+      const allMeta = new Map<string, SemanticEntryChunkMeta>()
+      const hitLists: SimilarityHit<string>[][] = []
+      for (const { lb, vectors, stale } of indexed) {
+        const eligibleIds = lb.entries
+          .filter((entry) => entry.enabled && isSemanticEligible(entry) && !stale.has(entry.id))
+          .map((entry) => entry.id)
+        const { items, meta } = expandEntryChunks(lb.id, eligibleIds, vectors)
+        if (items.length === 0) continue
+        for (const [id, m] of meta) allMeta.set(id, m)
+        for (const queryVec of queryVecs) {
+          if (queryVec.length === 0) continue
+          // chunk 展开后候选变多，每书候选上限放宽到 maxResults×4（聚合后全局仍取 maxResults）
+          hitLists.push(topKSimilarNormalized(queryVec, items, maxResults * 4, threshold))
         }
       }
+      const ranked = rankEntryAggregates(aggregateEntryScores(hitLists, allMeta))
 
-      // 4. 全局排序取 topK，并附带条目元数据
-      pool.sort((a, b) => b.score - a.score)
-      const seen = new Set<string>()
+      // 4. 全局排序取 topK，并附带条目元数据（条目级去重由聚合键保证）
       const results: SemanticHit[] = []
-      for (const hit of pool) {
-        const key = `${hit.lbId}:${hit.id}`
-        if (seen.has(key)) continue
-        seen.add(key)
-        const lb = indexed.find((i) => i.lb.id === hit.lbId)?.lb
-        const entry = lb?.entries.find((e) => e.id === hit.id)
+      for (const agg of ranked) {
+        const lb = indexed.find((i) => i.lb.id === agg.lbId)?.lb
+        const entry = lb?.entries.find((e) => e.id === agg.entryId)
         if (!entry) continue
         results.push({
           id: entry.id,
-          lbId: hit.lbId,
+          lbId: agg.lbId,
           content: entry.content,
           position: entry.position,
           order: entry.order,
           depth: entry.position === 'at_depth' ? entry.depth ?? 0 : undefined,
-          score: hit.score,
+          score: agg.score,
           summary: entry.summary,
+          bestChunkIndex: agg.bestChunkIndex,
+          chunkCount: agg.chunkCount,
         })
         if (results.length >= maxResults) break
       }

@@ -36,17 +36,17 @@ describe('LocalModelsSection', () => {
     expect(screen.getByText(/Ed25519.*SHA-256/)).toBeTruthy()
   })
 
-  it('启用模型时写入 local provider，并按策略创建后台索引任务', async () => {
+  it('启用模型时写入 local provider，并在空闲时创建后台索引任务', async () => {
     const item: LocalModelCatalogItem = { manifest, state: 'ready' }
     vi.mocked(api.catalog).mockResolvedValue([item])
     vi.mocked(api.installed).mockResolvedValue([{ manifest, state: 'ready', active: false, installedAt: 1 }])
     const updateSettings = vi.fn()
-    const settings = { ...getDefaultSettings(), localModels: { ...getDefaultSettings().localModels!, idleOnly: false } }
-    render(<LocalModelsSection settings={settings} updateSettings={updateSettings} />)
+    render(<LocalModelsSection settings={getDefaultSettings()} updateSettings={updateSettings} />)
+    expect(screen.queryByText('仅空闲时重建')).toBeNull()
     fireEvent.click(await screen.findByRole('button', { name: '测试并设为默认' }))
     await waitFor(() => expect(api.activate).toHaveBeenCalledWith('tiny', '1.0.0'))
     expect(updateSettings).toHaveBeenCalledWith(expect.objectContaining({ semanticTrigger: expect.objectContaining({ provider: 'local', model: 'tiny@1.0.0' }) }))
-    await waitFor(() => expect(api.rebuildIndexes).toHaveBeenCalled())
+    await waitFor(() => expect(api.rebuildIndexes).toHaveBeenCalled(), { timeout: 3000 })
   })
 
   it('卸载确认明确区分保留和删除索引，并停用默认模型的语义触发', async () => {
