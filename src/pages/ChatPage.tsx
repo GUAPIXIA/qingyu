@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useMemo } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
 import { useChatStore } from '../store/useChatStore'
@@ -29,6 +29,11 @@ import { charAssetUrl } from '../utils/asset'
 import { chatScrollKey, useSessionScrollMemory } from '../utils/scrollMemory'
 import type { Message } from '../../shared/types'
 import { resolveDialogueDirectionsEnabled } from '../../shared/dialogueDirections'
+import { computeMessageWidgetWindow } from '../../shared/chat-core/widgetExtractor'
+import { buildBranchesByMessageId } from '../../shared/chat-core/branchTree'
+import { resolveDisplayRegexRules } from '../../shared/chat-core/regex'
+import { resolveFrontendCardSettings } from '../../shared/defaults'
+import { useRegexStore } from '../store/useRegexStore'
 import { findLatestActionableSingleDirectionMessageId, findLatestActionableSingleReplyId } from '../components/chat/dialogueDirectionView'
 import {
   MessageSquare,
@@ -43,6 +48,10 @@ import type { ImageGenerationStage } from '../features/chat/chatStoreTypes'
 
 /** 长对话摘要引导提示的消息数阈值 */
 const MEMORY_HINT_THRESHOLD = 40
+
+const BranchTreeModal = lazy(() =>
+  import('../components/chat/branch/BranchTreeModal').then((m) => ({ default: m.BranchTreeModal })),
+)
 
 export function ImageGenerationPlaceholder({ stage }: { stage: ImageGenerationStage }) {
   const label = stage === 'prompting'
@@ -98,17 +107,26 @@ export function ChatPage() {
   const clearChat = useChatStore((s) => s.clearChat)
   const clearMessages = useChatStore((s) => s.clearMessages)
   const loadSessions = useChatStore((s) => s.loadSessions)
+  const switchSession = useChatStore((s) => s.switchSession)
+  const pendingScrollMessageId = useChatStore((s) => s.pendingScrollMessageId)
+  const highlightedMessageId = useChatStore((s) => s.highlightedMessageId)
+  const clearPendingScroll = useChatStore((s) => s.clearPendingScroll)
+  const setHighlightedMessage = useChatStore((s) => s.setHighlightedMessage)
   const setActiveLorebooks = useChatStore((s) => s.setActiveLorebooks)
   const updateSessionField = useChatStore((s) => s.updateSessionField)
   const { currentCharacter } = useCharacterStore()
   const { settings, loaded, getActiveProfile } = useSettingsStore()
   const { loadPersonas } = usePersonaStore()
+  const regexRules = useRegexStore((s) => s.rules)
+  const refreshRegexRules = useRegexStore((s) => s.refreshRules)
   const [showClearConfirm, setShowClearConfirm] = useState(false)
   const [showCleanupHistoryConfirm, setShowCleanupHistoryConfirm] = useState(false)
   const [showQuickSettings, setShowQuickSettings] = useState(false)
   const [showBgPanel, setShowBgPanel] = useState(false)
   const [showContextViewer, setShowContextViewer] = useState(false)
   const [showSpatialBoard, setShowSpatialBoard] = useState(false)
+  const [showBranchTree, setShowBranchTree] = useState(false)
+  const [branchTreeFocusSessionId, setBranchTreeFocusSessionId] = useState<string | null>(null)
   const [openSpatialAssistant, setOpenSpatialAssistant] = useState(false)
   const requestSpatialCloseRef = useRef<() => void>(() => {})
   const [greetingPickerOpen, setGreetingPickerOpen] = useState(false)
@@ -488,6 +506,64 @@ export function ChatPage() {
     () => findLatestActionableSingleReplyId(messages),
     [messages],
   )
+  // 切换角色或首次进入对话时刷新正则缓存，确保刚导入角色卡的展示层正则即时生效
+  useEffect(() => {
+    void refreshRegexRules()
+  }, [currentCharacter?.id, refreshRegexRules])
+  const displayRegexRules = useMemo(
+    () => resolveDisplayRegexRules(regexRules, currentCharacter),
+    [regexRules, currentCharacter],
+  )
+  const widgetWindow = useMemo(
+    () => computeMessageWidgetWindow(
+      messages,
+      resolveFrontendCardSettings(settings.frontendCards).maxActiveSandboxes,
+      { displayRegexRules },
+    ),
+    [messages, settings.frontendCards, displayRegexRules],
+  )
+  const branchesByMessageId = useMemo(
+    () => buildBranchesByMessageId(sessions, currentSessionId, messages),
+    [sessions, currentSessionId, messages],
+  )
+
+  // 快捷键 Ctrl+Shift+B 快速打开/关闭可视化分支树
+  useEffect(() => {
+    if (!currentCharacter) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault()
+        setBranchTreeFocusSessionId(null)
+        setShowBranchTree((v) => !v)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [currentCharacter])
+
+  // 从分支树点击存档点/分叉点跳转后，平滑定位到对应楼层并柔和闪烁高亮
+  useEffect(() => {
+    if (!pendingScrollMessageId || messages.length === 0) return
+    const targetIdx = messages.findIndex((m) => m.id === pendingScrollMessageId)
+    if (targetIdx < 0) return
+    const msgId = pendingScrollMessageId
+    clearPendingScroll()
+    const scrollTimer = window.setTimeout(() => {
+      virtuosoRef.current?.scrollToIndex({
+        index: targetIdx,
+        align: 'center',
+        behavior: 'smooth',
+      })
+      setHighlightedMessage(msgId)
+    }, 60)
+    const clearTimer = window.setTimeout(() => {
+      setHighlightedMessage(null)
+    }, 2400)
+    return () => {
+      window.clearTimeout(scrollTimer)
+      window.clearTimeout(clearTimer)
+    }
+  }, [pendingScrollMessageId, messages, clearPendingScroll, setHighlightedMessage])
 
   const effectiveBg = useMemo(() => {
     const params = currentCharacter?.chatBackgroundParams
@@ -597,6 +673,10 @@ export function ChatPage() {
             if (showSpatialBoard) requestSpatialCloseRef.current()
             else { setOpenSpatialAssistant(false); setShowSpatialBoard(true) }
           }}
+          onOpenBranchTree={() => {
+            setBranchTreeFocusSessionId(null)
+            setShowBranchTree(true)
+          }}
         />
       </div>
 
@@ -610,14 +690,14 @@ export function ChatPage() {
           registerClose={(handler) => { requestSpatialCloseRef.current = handler }}
         />
       ) : <>
-      {/* 顶部状态栏 / 提示条：并入悬浮层，压在顶栏下方，不占用对话布局 */}
-      <div className="pointer-events-none absolute inset-x-0 top-[72px] z-20 flex flex-col [&>*]:pointer-events-auto">
-      {/* 状态栏 — 仅当回复里解析出状态项时显示（勾选的世界书不在对话页展示，见 StatusBar 注释） */}
-      <StatusBar messages={messages} />
+      {/* 顶部状态栏 / 提示条：并入悬浮层，压在顶栏下方；仅各自内部控件恢复交互，两侧保持穿透 */}
+      <div className="pointer-events-none absolute inset-x-0 top-[68px] z-20 flex flex-col">
+      {/* 状态栏 — 仅当回复里解析出状态项时显示（居中悬浮毛玻璃胶囊，与顶栏设计语言统一） */}
+      <StatusBar messages={messages} displayRegexRules={displayRegexRules} />
 
       {/* 长对话摘要引导提示条 */}
       {showMemoryHint && (
-        <div className="relative z-10 flex items-center gap-2 px-4 py-1.5 text-xs bg-tavern-accent-soft border-b border-tavern-border-soft animate-fade-in">
+        <div className="pointer-events-auto relative z-10 flex items-center gap-2 px-4 py-1.5 text-xs bg-tavern-accent-soft border-b border-tavern-border-soft animate-fade-in">
           <Sparkles className="w-3.5 h-3.5 text-tavern-accent shrink-0" />
           <span className="flex-1 text-tavern-text-soft truncate">对话较长，开启自动摘要可节省开销并保持主题连贯</span>
           <button
@@ -639,7 +719,7 @@ export function ChatPage() {
       {/* 上下文上限预警（P1-3）：用量 ≥85% 显示 */}
       {contextUsage && contextUsage.ratio >= 0.85 && (
         <div className={cn(
-          'relative z-10 flex items-center gap-2 px-4 py-1.5 text-xs border-b animate-fade-in',
+          'pointer-events-auto relative z-10 flex items-center gap-2 px-4 py-1.5 text-xs border-b animate-fade-in',
           contextUsage.ratio >= 1 ? 'bg-tavern-danger/10 border-tavern-danger/20' : 'bg-tavern-warning/10 border-tavern-warning/20'
         )}>
           <AlertTriangle className={cn('w-3.5 h-3.5 shrink-0', contextUsage.ratio >= 1 ? 'text-tavern-danger' : 'text-tavern-warning')} />
@@ -740,12 +820,30 @@ export function ChatPage() {
                   canGenerateDirections={msg.id === actionableDirectionReplyId}
                   repliedMessage={replied}
                   onReply={() => setReplyToMessage(msg)}
+                  allowAutoMountSandbox={widgetWindow.activeSandboxMessageIds.has(msg.id)}
+                  prevStatusCard={widgetWindow.prevStatusCardByMessageId.get(msg.id) ?? null}
+                  displayRegexRules={displayRegexRules}
+                  messageDepth={messages.length - 1 - index}
+                  linkedBranches={branchesByMessageId.get(msg.id)}
+                  isHighlighted={highlightedMessageId === msg.id}
+                  onSwitchBranch={(sid) => {
+                    if (currentCharacter) void switchSession(sid, currentCharacter)
+                  }}
+                  onOpenBranchTree={(focusSid) => {
+                    setBranchTreeFocusSessionId(focusSid ?? null)
+                    setShowBranchTree(true)
+                  }}
                 />
               )
             }}
             components={{
-              // 顶部预留胶囊高度：滚动时消息可从悬浮顶栏下方穿过（两侧可见）
-              Header: () => <div aria-hidden="true" className="h-[72px] shrink-0" />,
+              // 顶部预留胶囊高度：无状态胶囊 72px，有状态胶囊 116px，避免首条气泡头像与首行被状态胶囊遮挡
+              Header: () => (
+                <div
+                  aria-hidden="true"
+                  className={widgetWindow.hasStatusCard ? 'h-[116px] shrink-0' : 'h-[72px] shrink-0'}
+                />
+              ),
               Footer: () => (
                 <>
                   {currentImageGeneration && <ImageGenerationPlaceholder stage={currentImageGeneration.stage} />}
@@ -829,6 +927,10 @@ export function ChatPage() {
         onShowBgPanel={() => setShowBgPanel(true)}
         onExport={handleExport}
         onClearConfirm={() => setShowClearConfirm(true)}
+        onOpenBranchTree={() => {
+          setBranchTreeFocusSessionId(null)
+          setShowBranchTree(true)
+        }}
         dialogueDirectionsEnabled={resolveDialogueDirectionsEnabled(currentChatSession)}
         onSetDialogueDirections={(enabled) => {
           if (!currentCharacter || !currentSessionId) return
@@ -855,6 +957,19 @@ export function ChatPage() {
         character={currentCharacter}
         preset={null}
       />
+
+      {/* 可视化剧情分支树（K1 居中大画布浮层，按需懒加载 @xyflow/react） */}
+      {showBranchTree && currentCharacter && (
+        <Suspense fallback={null}>
+          <BranchTreeModal
+            open={showBranchTree}
+            onClose={() => setShowBranchTree(false)}
+            character={currentCharacter}
+            initialFocusSessionId={branchTreeFocusSessionId}
+            onCreateNewTimeline={handleCreateSession}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }

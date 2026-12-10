@@ -149,7 +149,7 @@
       "origin": "contract",
       "kind": "method",
       "status": "mapped",
-      "signature": "exportJson(id: string, targetPath?: string): Promise<{ ok: boolean; canceled?: boolean; error?: string; path?: string }>",
+      "signature": "exportJson( id: string, targetPath?: string, format?: 'qingyu' | 'sillytavern', ): Promise<{ ok: boolean; canceled?: boolean; error?: string; path?: string }>",
       "params": [
         {
           "name": "id",
@@ -160,6 +160,12 @@
         {
           "name": "targetPath",
           "type": "string",
+          "required": false,
+          "rest": false
+        },
+        {
+          "name": "format",
+          "type": "'qingyu' | 'sillytavern'",
           "required": false,
           "rest": false
         }

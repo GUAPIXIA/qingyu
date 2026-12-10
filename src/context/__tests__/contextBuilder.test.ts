@@ -944,3 +944,55 @@ describe('generationError 不进入上下文（R2）', () => {
     expect(flattened).not.toContain('模型输出达到长度上限')
   })
 })
+
+describe('promptOnly 双轨正则与深度窗口（上下文发送轨）', () => {
+  it('按消息距末尾深度清理旧消息状态栏，保留近端消息，且绝不改写原始落盘历史', () => {
+    const messages = [
+      makeMessage({ id: 'm1', role: 'user', content: '开场白 [OOC:慢热]', timestamp: 1000 }),
+      makeMessage({ id: 'm2', role: 'assistant', content: '第一轮正文<status>HP:100</status>', timestamp: 2000 }),
+      makeMessage({ id: 'm3', role: 'user', content: '第二轮提问', timestamp: 3000 }),
+      makeMessage({ id: 'm4', role: 'assistant', content: '最新正文<status>HP:80</status>', timestamp: 4000 }),
+      makeMessage({ id: 'm5', role: 'user', content: '继续往前走 [OOC:紧张]', timestamp: 5000 }),
+    ]
+    const data = makeData({
+      chat: makeChat({ messages }),
+      regexRules: [
+        {
+          id: 'r-prompt-out',
+          name: '剥离旧状态栏',
+          pattern: '<status>[\\s\\S]*?<\\/status>',
+          replacement: '',
+          flags: 'g',
+          enabled: true,
+          scope: 'output',
+          stage: 'prompt',
+          minDepth: 2,
+        },
+        {
+          id: 'r-prompt-in',
+          name: '剥离旧 OOC',
+          pattern: '\\s*\\[OOC:[^\\]]+\\]',
+          replacement: '',
+          flags: 'g',
+          enabled: true,
+          scope: 'input',
+          stage: 'prompt',
+          minDepth: 2,
+        },
+      ],
+    })
+    const result = buildContextMessagesFromData(data)
+    const flattened = JSON.stringify(result.messages)
+
+    // depth = 3（m2）的旧状态栏与 depth = 4（m1）的旧 OOC 被发送轨剥离
+    expect(flattened).toContain('第一轮正文')
+    expect(flattened).not.toContain('HP:100')
+    expect(flattened).not.toContain('[OOC:慢热]')
+    // depth = 1（m4）的新状态栏与 depth = 0（m5）的新 OOC 保持完整
+    expect(flattened).toContain('最新正文<status>HP:80</status>')
+    expect(flattened).toContain('继续往前走 [OOC:紧张]')
+    // 原始落盘消息完全不被改写
+    expect(data.chat.messages[0].content).toBe('开场白 [OOC:慢热]')
+    expect(data.chat.messages[1].content).toBe('第一轮正文<status>HP:100</status>')
+  })
+})

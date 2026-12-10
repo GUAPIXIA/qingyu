@@ -18,6 +18,7 @@ const mockImportFromJson = vi.fn()
 const mockImportCardExtras = vi.fn()
 const mockResolveConflict = vi.fn()
 const mockRemoveCharacterMedia = vi.fn()
+const mockSuggestLorebooks = vi.fn<(...args: unknown[]) => unknown[]>(() => [])
 const mockWithFileLock = vi.fn((_path: string, fn: () => unknown) => fn())
 const mockExistsSync = vi.fn(() => true)
 const mockSafeId = vi.fn()
@@ -59,7 +60,7 @@ vi.mock('../../services/storage', () => ({
 }))
 
 vi.mock('../../services/lorebookMatcher', () => ({
-  suggestLorebooks: vi.fn(() => []),
+  suggestLorebooks: (...args: unknown[]) => mockSuggestLorebooks(...args),
 }))
 
 vi.mock('../../utils/pathGuard', () => ({
@@ -112,6 +113,7 @@ describe('character IPC', () => {
       note: `已导入：${incoming.name ?? ''}`,
     }))
     mockRemoveCharacterMedia.mockImplementation(() => {})
+    mockSuggestLorebooks.mockReturnValue([])
 
     // 注册 IPC handlers 并捕获
     handlers = {}
@@ -602,6 +604,46 @@ describe('character IPC', () => {
       expect(result.successCount).toBe(3)
       const savedNames = mockSaveCharacter.mock.calls.map((c) => (c[0] as { name: string }).name)
       expect(savedNames).toEqual(['卡莲', '卡莲（副本）', '卡莲（副本 2）'])
+    })
+
+    it('统一导入对话框同时提供 PNG / JSON 联合筛选与各自独立筛选，且支持单张返回世界书推荐与前端扩展统计', async () => {
+      mockDialog.showOpenDialog.mockResolvedValue({
+        canceled: false,
+        filePaths: ['/cards/reina.json'],
+      })
+      mockImportCardExtras.mockReturnValue({ regexCount: 2, quickReplyCount: 1, skipped: [] })
+      mockSuggestLorebooks.mockReturnValue([{ id: 'lb-1', name: '世界书A', description: '', entryCount: 5, score: 90 }])
+
+      const result = (await handlers['character:importBatch'](mockEvent)) as Record<string, unknown>
+
+      expect(mockDialog.showOpenDialog).toHaveBeenCalledWith(expect.objectContaining({
+        properties: ['openFile', 'multiSelections'],
+        filters: [
+          { name: '角色卡文件 (PNG / JSON)', extensions: ['png', 'json'] },
+          { name: 'PNG 角色卡', extensions: ['png'] },
+          { name: 'JSON 角色卡', extensions: ['json'] },
+        ],
+      }))
+      expect(result.total).toBe(1)
+      expect(result.successCount).toBe(1)
+      expect(result.lorebookSuggestions).toEqual([{ id: 'lb-1', name: '世界书A', description: '', entryCount: 5, score: 90 }])
+      expect((result.results as Array<Record<string, unknown>>)[0]).toMatchObject({
+        characterId: 'id-/cards/reina.json',
+        cardExtras: { regexCount: 2, quickReplyCount: 1, skipped: [] },
+      })
+    })
+
+    it('多文件混合导入 PNG 与 JSON 时不触发单张世界书推荐弹窗', async () => {
+      mockSuggestLorebooks.mockReturnValue([{ id: 'lb-1', name: '世界书A', description: '', entryCount: 5, score: 90 }])
+
+      const result = (await handlers['character:importBatch'](mockEvent, 'copy', ['/cards/a.png', '/cards/b.json'])) as Record<string, unknown>
+
+      expect(mockDialog.showOpenDialog).not.toHaveBeenCalled()
+      expect(mockImportFromPng).toHaveBeenCalledTimes(1)
+      expect(mockImportFromJson).toHaveBeenCalledTimes(1)
+      expect(result.total).toBe(2)
+      expect(result.successCount).toBe(2)
+      expect(result.lorebookSuggestions).toBeUndefined()
     })
   })
 })

@@ -3,14 +3,38 @@ import {
   createVendorThinkingStreamFilter,
   deleteGateField,
   matchRejectedGateField,
+  nonNegativeInt,
   stripVendorThinking,
 } from './types'
 import { normalizeFinishReason } from '../../../shared/generationObservation'
 import type { AICompletion } from '../../../shared/types'
 import type { GateProbeSignal } from '../../../shared/reasoningGate'
-import { parseImageDataUrl, imageErrorHint } from './vision'
+import { parseImageDataUrl, imageErrorHint, isPrefillRejectionError } from './vision'
 import { openCodeHeaders } from './opencodeHeaders'
 import { proxyFetch } from '../proxyFetch'
+
+/** 提取 Gemini usageMetadata（含隐式/显式上下文缓存命中 cachedContentTokenCount） */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function extractGeminiUsage(meta: any): {
+  promptTokens: number
+  completionTokens: number
+  totalTokens: number
+  reasoningTokens?: number
+  cacheReadTokens?: number
+} {
+  const promptTokens = nonNegativeInt(meta?.promptTokenCount) ?? 0
+  const completionTokens = nonNegativeInt(meta?.candidatesTokenCount) ?? 0
+  const reasoningTokens = nonNegativeInt(meta?.thoughtsTokenCount)
+  const cacheReadTokens = nonNegativeInt(meta?.cachedContentTokenCount)
+  const totalTokens = nonNegativeInt(meta?.totalTokenCount) ?? (promptTokens + completionTokens)
+  return {
+    promptTokens,
+    completionTokens,
+    totalTokens,
+    ...(reasoningTokens !== undefined ? { reasoningTokens } : {}),
+    ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}),
+  }
+}
 
 export const geminiAdapter: AIAdapter = {  async chat(params, onChunk, signal, onUsage) {
     const { baseUrl, apiKey, model, temperature, topP,
@@ -19,6 +43,13 @@ export const geminiAdapter: AIAdapter = {  async chat(params, onChunk, signal, o
     const url = `${baseUrl.replace(/\/$/, '')}/v1beta/models/${model}:${action}${stream ? '?alt=sse' : ''}`
 
     // 转换为 Gemini 格式
+    const nonSystemInputs = params.messages.filter((m) => m.role !== 'system')
+    const hasTrailingPrefill = Boolean(
+      nonSystemInputs.length > 0
+      && nonSystemInputs[nonSystemInputs.length - 1]?.role === 'assistant'
+      && nonSystemInputs[nonSystemInputs.length - 1]?.isPrefill,
+    )
+    let prefillDropped = false
     const systemMsg = params.messages.find((m) => m.role === 'system')
     const contents = params.messages
       .filter((m) => m.role !== 'system')
@@ -98,22 +129,36 @@ export const geminiAdapter: AIAdapter = {  async chat(params, onChunk, signal, o
     }, params.proxyUrl)
 
     let response = await sendRequest()
-    if (!response.ok) {
+    let retriedGate = false
+    let retriedPrefill = false
+    while (!response.ok) {
       const errText = await response.text()
       // 阶段8（§4.3）：400 明确指向 thinkingConfig → 去参重发一次并记录拒绝；
       // 其他状态码/错误文本保持原样抛出（不吞真实错误，不污染探测）
-      const rejected = matchRejectedGateField({ status: response.status, errText, probes: gateProbes })
+      const rejected = !retriedGate
+        ? matchRejectedGateField({ status: response.status, errText, probes: gateProbes })
+        : null
       if (rejected) {
+        retriedGate = true
         deleteGateField(body, rejected.path)
         if (gateSignal) gateSignal.knobAccepted = false
         response = await sendRequest()
-        if (!response.ok) {
-          const retryText = await response.text()
-          throw new Error(`Gemini API 错误 ${response.status}: ${retryText.slice(0, 300)}${imageErrorHint(params.messages)}`)
-        }
-      } else {
-        throw new Error(`Gemini API 错误 ${response.status}: ${errText.slice(0, 300)}${imageErrorHint(params.messages)}`)
+        continue
       }
+      if (
+        hasTrailingPrefill
+        && !retriedPrefill
+        && isPrefillRejectionError(response.status, errText)
+        && contents.length > 1
+        && contents[contents.length - 1]?.role === 'model'
+      ) {
+        retriedPrefill = true
+        contents.pop()
+        prefillDropped = true
+        response = await sendRequest()
+        continue
+      }
+      throw new Error(`Gemini API 错误 ${response.status}: ${errText.slice(0, 300)}${imageErrorHint(params.messages)}`)
     }
 
     if (!stream) {
@@ -139,15 +184,17 @@ export const geminiAdapter: AIAdapter = {  async chat(params, onChunk, signal, o
       }
       text = stripVendorThinking(text)
       onChunk(text)
-      const usage = data.usageMetadata
+      const extractedUsage = data.usageMetadata ? extractGeminiUsage(data.usageMetadata) : undefined
+      const usage = extractedUsage
         ? {
-            promptTokens: data.usageMetadata.promptTokenCount ?? 0,
-            completionTokens: data.usageMetadata.candidatesTokenCount ?? 0,
-            reasoningTokens: data.usageMetadata.thoughtsTokenCount as number | undefined,
+            promptTokens: extractedUsage.promptTokens,
+            completionTokens: extractedUsage.completionTokens,
+            ...(extractedUsage.reasoningTokens !== undefined ? { reasoningTokens: extractedUsage.reasoningTokens } : {}),
+            ...(extractedUsage.cacheReadTokens !== undefined ? { cacheReadTokens: extractedUsage.cacheReadTokens } : {}),
           }
         : undefined
-      if (usage && onUsage) {
-        onUsage({ ...usage, totalTokens: data.usageMetadata.totalTokenCount ?? 0 })
+      if (extractedUsage && onUsage) {
+        onUsage(extractedUsage)
       }
       if (usage?.reasoningTokens !== undefined && gateSignal) {
         gateSignal.reportsReasoningUsage = true
@@ -161,6 +208,7 @@ export const geminiAdapter: AIAdapter = {  async chat(params, onChunk, signal, o
           finishReason: 'tool_calls',
           usage,
           ...(gateSignal ? { gateProbe: gateSignal } : {}),
+          ...(prefillDropped ? { prefillDropped: true } : {}),
         }
       }
       return {
@@ -168,6 +216,7 @@ export const geminiAdapter: AIAdapter = {  async chat(params, onChunk, signal, o
         finishReason,
         usage,
         ...(gateSignal ? { gateProbe: gateSignal } : {}),
+        ...(prefillDropped ? { prefillDropped: true } : {}),
       }
     }
 
@@ -231,13 +280,14 @@ export const geminiAdapter: AIAdapter = {  async chat(params, onChunk, signal, o
               }
               // 解析 usage（每个 chunk 都可能含 usageMetadata，取最后一次）
               if (parsed.usageMetadata) {
-                const usage = {
-                  promptTokens: parsed.usageMetadata.promptTokenCount ?? 0,
-                  completionTokens: parsed.usageMetadata.candidatesTokenCount ?? 0,
-                  reasoningTokens: parsed.usageMetadata.thoughtsTokenCount as number | undefined,
+                const extracted = extractGeminiUsage(parsed.usageMetadata)
+                onUsage?.(extracted)
+                streamUsage = {
+                  promptTokens: extracted.promptTokens,
+                  completionTokens: extracted.completionTokens,
+                  ...(extracted.reasoningTokens !== undefined ? { reasoningTokens: extracted.reasoningTokens } : {}),
+                  ...(extracted.cacheReadTokens !== undefined ? { cacheReadTokens: extracted.cacheReadTokens } : {}),
                 }
-                onUsage?.({ ...usage, totalTokens: parsed.usageMetadata.totalTokenCount ?? 0 })
-                streamUsage = usage
               }
             } catch { /* 忽略 */ }
           }
@@ -265,13 +315,14 @@ export const geminiAdapter: AIAdapter = {  async chat(params, onChunk, signal, o
           if (obj.candidates?.[0]?.finishReason) streamFinishReason = obj.candidates[0].finishReason
           // 解析 usage（取最后一次）
           if (obj.usageMetadata) {
-            const usage = {
-              promptTokens: obj.usageMetadata.promptTokenCount ?? 0,
-              completionTokens: obj.usageMetadata.candidatesTokenCount ?? 0,
-              reasoningTokens: obj.usageMetadata.thoughtsTokenCount as number | undefined,
+            const extracted = extractGeminiUsage(obj.usageMetadata)
+            onUsage?.(extracted)
+            streamUsage = {
+              promptTokens: extracted.promptTokens,
+              completionTokens: extracted.completionTokens,
+              ...(extracted.reasoningTokens !== undefined ? { reasoningTokens: extracted.reasoningTokens } : {}),
+              ...(extracted.cacheReadTokens !== undefined ? { cacheReadTokens: extracted.cacheReadTokens } : {}),
             }
-            onUsage?.({ ...usage, totalTokens: obj.usageMetadata.totalTokenCount ?? 0 })
-            streamUsage = usage
           }
         }
       }
@@ -298,13 +349,14 @@ export const geminiAdapter: AIAdapter = {  async chat(params, onChunk, signal, o
         if (obj.candidates?.[0]?.finishReason) streamFinishReason = obj.candidates[0].finishReason
         // 解析 usage（取最后一次）
         if (obj.usageMetadata) {
-          const usage = {
-            promptTokens: obj.usageMetadata.promptTokenCount ?? 0,
-            completionTokens: obj.usageMetadata.candidatesTokenCount ?? 0,
-            reasoningTokens: obj.usageMetadata.thoughtsTokenCount as number | undefined,
+          const extracted = extractGeminiUsage(obj.usageMetadata)
+          onUsage?.(extracted)
+          streamUsage = {
+            promptTokens: extracted.promptTokens,
+            completionTokens: extracted.completionTokens,
+            ...(extracted.reasoningTokens !== undefined ? { reasoningTokens: extracted.reasoningTokens } : {}),
+            ...(extracted.cacheReadTokens !== undefined ? { cacheReadTokens: extracted.cacheReadTokens } : {}),
           }
-          onUsage?.({ ...usage, totalTokens: obj.usageMetadata.totalTokenCount ?? 0 })
-          streamUsage = usage
         }
       }
     }
@@ -329,6 +381,7 @@ export const geminiAdapter: AIAdapter = {  async chat(params, onChunk, signal, o
         finishReason: 'tool_calls',
         usage: streamUsage,
         ...(gateSignal ? { gateProbe: gateSignal } : {}),
+        ...(prefillDropped ? { prefillDropped: true } : {}),
       }
     }
     return {
@@ -336,6 +389,7 @@ export const geminiAdapter: AIAdapter = {  async chat(params, onChunk, signal, o
       finishReason,
       usage: streamUsage,
       ...(gateSignal ? { gateProbe: gateSignal } : {}),
+      ...(prefillDropped ? { prefillDropped: true } : {}),
     }
   },
 

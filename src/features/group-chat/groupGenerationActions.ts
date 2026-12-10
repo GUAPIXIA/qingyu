@@ -7,7 +7,7 @@
  */
 import { nanoid } from 'nanoid'
 import type { GroupChat, GroupMessage, GroupSession } from '../../../shared/types'
-import { applyRegexRules as applyRegexRulesEngine } from '../../../shared/chat-core/regex'
+import { applyRegexRules as applyRegexRulesEngine, filterRegexRulesForCharacter } from '../../../shared/chat-core/regex'
 import { appendRecentTriggeredIds, touchCompressionCache, upsertCompressionCache } from '../../../shared/chat-core/lorebook'
 import { LOREBOOK_RECENCY_WINDOW } from '../../../shared/chat-core/chatConstants'
 import {
@@ -278,7 +278,7 @@ export function createGroupGenerationActions(set: GroupStoreSet, get: GroupStore
       // 对用户输入应用正则规则（input/both，text 阶段）
       let processedContent = content
       try {
-        const regexRules = await window.api.regex.list()
+        const regexRules = filterRegexRulesForCharacter(await window.api.regex.list(), null)
         if (regexRules.length > 0) {
           processedContent = applyRegexRulesEngine(content, regexRules, 'input', 'text').text
         }

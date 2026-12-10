@@ -29,6 +29,8 @@ interface ChatHeaderProps {
   onCreateSession: () => void
   showSpatialBoard: boolean
   onShowSpatialBoard: () => void
+  /** 打开可视化剧情分支树（供会话切换器快捷入口使用） */
+  onOpenBranchTree?: () => void
 }
 
 export function ChatHeader({
@@ -40,6 +42,7 @@ export function ChatHeader({
   onCreateSession,
   showSpatialBoard,
   onShowSpatialBoard,
+  onOpenBranchTree,
 }: ChatHeaderProps) {
   const navigate = useNavigate()
   // P-6 修复：字段级选择器订阅，避免流式 flush（50ms）时顶栏整体重渲染
@@ -286,6 +289,7 @@ export function ChatHeader({
           onRename={(id, title) => renameSession(currentCharacter.id, id, title)}
           onDelete={(id) => deleteSession(currentCharacter.id, id)}
           onCreate={() => onCreateSession()}
+          onOpenBranchTree={onOpenBranchTree}
           extra={<>
             {/* 新建会话按钮（Chat 风格） */}
             <button

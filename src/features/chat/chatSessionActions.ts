@@ -6,10 +6,16 @@
  * 动作签名见 `chatStoreTypes.ts` 的 `ChatState`。
  */
 import { nanoid } from 'nanoid'
-import type { Lorebook, Message, Preset, SessionPreview } from '../../../shared/types'
+import type { Lorebook, Message, Preset, SessionCheckpoint, SessionPreview } from '../../../shared/types'
 import { replaceVariables } from '../../../shared/chat-core/variables'
 import { getEffectiveLorebookIds } from '../../../shared/chat-core/lorebook'
+import {
+  removeSessionCheckpoint,
+  sanitizeBranchPreview,
+  upsertSessionCheckpoint,
+} from '../../../shared/chat-core/branchTree'
 import { resolveNarrativeMode } from '../../../shared/narrativeMode'
+import { pushToast } from '../../store/useToastStore'
 import { useCharacterStore } from '../../store/useCharacterStore'
 import { usePersonaStore } from '../../store/usePersonaStore'
 import { useSettingsStore } from '../../store/useSettingsStore'
@@ -25,9 +31,11 @@ import { lorebookCache } from '../lorebook/lorebookCache'
 import type { ChatStoreGet, ChatStoreSet, ChatStoreState } from './chatStoreTypes'
 
 export type ChatSessionActions = Pick<ChatStoreState,
-  | 'loadSessions' | 'createSession' | 'createSessionWithGreeting' | 'updateSessionField'
+  | 'loadSessions' | 'createSession' | 'forkSession' | 'createSessionWithGreeting' | 'updateSessionField'
   | 'patchLocalSession' | 'insertGreetingMessage' | 'getActiveChatConfig'
-  | 'syncLorebooksFromCurrentSession' | 'switchSession' | 'deleteCurrentSession' | 'deleteSession'
+  | 'syncLorebooksFromCurrentSession' | 'switchSession' | 'jumpToMessage'
+  | 'clearPendingScroll' | 'setHighlightedMessage' | 'saveCheckpoint' | 'removeCheckpoint'
+  | 'updateBranchMeta' | 'deleteCurrentSession' | 'deleteSession'
   | 'renameSession' | 'toggleMemory' | 'setMemoryMode' | 'updateMemoryFacts'
   | 'triggerMemorySummary' | 'getStats' | 'loadMessages' | 'clearMessages' | 'clearChat'
   | 'setActivePreset' | 'setActiveLorebooks' | 'saveLorebookBinding'>
@@ -93,6 +101,108 @@ export function createChatSessionActions(set: ChatStoreSet, get: ChatStoreGet): 
       // 新会话已绑定默认身份（后端继承 defaultPersonaId），同步到 settings 使顶栏与消息发送立即生效
       syncPersonaToSettings(session.personaId)
       return session
+    },
+
+    /** 原子分叉会话并自动切换至新分支（K2 智能记忆保护） */
+    forkSession: async (character, sourceSessionId, branchMessageId, opts) => {
+      if (typeof window.api.chat.forkSession !== 'function') {
+        throw new Error('当前主进程未加载最新分支接口，请重启轻语桌面端后重试')
+      }
+      const pending = flushSpatialBoard()
+      if (pending) await pending
+      if (get().isStreaming) get().stopStreaming()
+      const result = await window.api.chat.forkSession(
+        character.id,
+        sourceSessionId,
+        branchMessageId,
+        opts,
+      )
+      if (!result?.session) return null
+      const sessions = await window.api.chat.listSessions(character.id)
+      set({
+        sessions,
+        currentSessionId: result.session.id,
+        messages: result.messages,
+        error: null,
+      })
+      useSettingsStore.getState().updateSettings({ activeSessionId: result.session.id })
+      syncPersonaToSettings(result.session.personaId)
+      get().syncLorebooksFromCurrentSession(character)
+
+      if (result.memoryClearedDueToRewind) {
+        pushToast({
+          variant: 'info',
+          title: `已创建分支「${result.session.title}」`,
+          description: '分叉点早于长记忆进度，已自动清空新分支长记忆防剧透',
+          durationMs: 5000,
+        })
+      } else {
+        pushToast({
+          variant: 'success',
+          title: `已创建分支「${result.session.title}」`,
+          durationMs: 2800,
+        })
+      }
+      return result.session
+    },
+
+    /** 切换会话并定位滚动到目标消息 */
+    jumpToMessage: async (character, sessionId, messageId) => {
+      if (sessionId !== get().currentSessionId) {
+        await get().switchSession(sessionId, character)
+      }
+      set({ pendingScrollMessageId: messageId })
+    },
+
+    clearPendingScroll: () => set({ pendingScrollMessageId: null }),
+
+    setHighlightedMessage: (messageId) => set({ highlightedMessageId: messageId }),
+
+    saveCheckpoint: async (characterId, sessionId, messageId, label) => {
+      const state = get()
+      const session = state.sessions.find((s) => s.id === sessionId)
+      if (!session) return null
+      const msgs = sessionId === state.currentSessionId
+        ? state.messages
+        : await window.api.chat.listMessages(characterId, sessionId)
+      const idx = msgs.findIndex((m) => m.id === messageId)
+      if (idx < 0) return null
+      const targetMsg = msgs[idx]!
+      const existing = session.checkpoints?.find((cp) => cp.messageId === messageId)
+      const cleanLabel = label.trim().slice(0, 48) || `第 ${idx + 1} 楼存档`
+      const cp: SessionCheckpoint = {
+        id: existing?.id ?? nanoid(),
+        messageId,
+        messageIndex: idx + 1,
+        label: cleanLabel,
+        excerpt: sanitizeBranchPreview(targetMsg.content, 60),
+        createdAt: existing?.createdAt ?? Date.now(),
+      }
+      const nextList = upsertSessionCheckpoint(session.checkpoints, cp)
+      await get().updateSessionField(characterId, sessionId, 'checkpoints', nextList)
+      return cp
+    },
+
+    removeCheckpoint: async (characterId, sessionId, messageIdOrCheckpointId) => {
+      const session = get().sessions.find((s) => s.id === sessionId)
+      if (!session) return
+      const nextList = removeSessionCheckpoint(session.checkpoints, messageIdOrCheckpointId)
+      await get().updateSessionField(characterId, sessionId, 'checkpoints', nextList)
+    },
+
+    updateBranchMeta: async (characterId, sessionId, patch) => {
+      const updates: Record<string, unknown> = {}
+      if (patch.title !== undefined) updates.title = patch.title.trim().slice(0, 200)
+      if (patch.branchNote !== undefined) updates.branchNote = patch.branchNote.trim().slice(0, 120)
+      if (patch.branchColor !== undefined) updates.branchColor = patch.branchColor ?? undefined
+      if (Object.keys(updates).length === 0) return
+      await window.api.chat.updateSession(characterId, sessionId, updates)
+      get().patchLocalSession(sessionId, {
+        ...(patch.title !== undefined ? { title: String(updates.title) } : {}),
+        ...(patch.branchNote !== undefined ? { branchNote: String(updates.branchNote) } : {}),
+        ...(patch.branchColor !== undefined ? { branchColor: patch.branchColor ?? undefined } : {}),
+        updatedAt: Date.now(),
+      })
     },
 
     /** 统一入口：创建新会话并可选地插入开场白（P-7：插入逻辑复用 insertGreetingMessage） */
@@ -273,8 +383,8 @@ export function createChatSessionActions(set: ChatStoreSet, get: ChatStoreGet): 
       useSettingsStore.getState().updateSettings({ activeSessionId: newSessionId })
     },
 
-    /** 删除指定会话（不再绕过 store） */
-    deleteSession: async (characterId, sessionId) => {
+    /** 删除指定会话（支持 K4 安全重挂或显式级联删除子分支） */
+    deleteSession: async (characterId, sessionId, opts) => {
       if (sessionId === get().currentSessionId) {
         const pending = flushSpatialBoard()
         if (pending) { try { await pending } catch { return } }
@@ -289,12 +399,14 @@ export function createChatSessionActions(set: ChatStoreSet, get: ChatStoreGet): 
         get().stopStreaming()
       }
       cancelFeatureTasks({ kind: 'single', characterId, sessionId })
-      await window.api.chat.deleteSession(characterId, sessionId)
+      await window.api.chat.deleteSession(characterId, sessionId, opts)
       const newSessions = await window.api.chat.listSessions(characterId)
       const { currentSessionId } = get()
-      if (currentSessionId === sessionId) {
+      const currentWasRemoved = currentSessionId === sessionId
+        || (Boolean(currentSessionId) && !newSessions.some((s) => s.id === currentSessionId))
+      if (currentWasRemoved) {
         // UEX-P1-35：跳被删会话的邻近项（下一项优先，其次上一项），不再跳回首项
-        const newSid = pickAdjacentSessionId(prevSessions, sessionId, newSessions)
+        const newSid = pickAdjacentSessionId(prevSessions, currentSessionId ?? sessionId, newSessions)
         let newMessages: Message[] = []
         if (newSid) {
           newMessages = await window.api.chat.listMessages(characterId, newSid)

@@ -158,4 +158,52 @@ describe('UsagePage', () => {
     expect(axisLabels.map((node) => node.textContent)).toContain('09-30')
     axisLabels.forEach((node) => expect(node.className).not.toContain('truncate'))
   })
+
+  it('存在精确 Token 与缓存数据时展示纯计量看板（总 Token、缓存命中率与前缀缓存开关），支持切换 Token/字符趋势', async () => {
+    vi.mocked(window.api.usage.summary).mockResolvedValue({
+      totalInput: 200,
+      totalOutput: 800,
+      totalChars: 1000,
+      count: 5,
+      promptTokens: 100_000,
+      completionTokens: 10_000,
+      totalTokens: 110_000,
+      cacheReadTokens: 80_000,
+      cacheWriteTokens: 5_000,
+      reasoningTokens: 0,
+      tokenRecordCount: 5,
+    })
+    vi.mocked(window.api.usage.aggregate).mockResolvedValue([
+      {
+        key: '2026-12-09',
+        inputChars: 200,
+        outputChars: 800,
+        totalChars: 1000,
+        count: 5,
+        promptTokens: 100_000,
+        completionTokens: 10_000,
+        totalTokens: 110_000,
+        cacheReadTokens: 80_000,
+        cacheWriteTokens: 5_000,
+        tokenRecordCount: 5,
+      },
+    ])
+
+    render(<UsagePage />)
+    await screen.findByText('80.0%')
+    expect(screen.getByText('110.0K')).toBeInTheDocument()
+    expect(screen.getByText('每日 Token 用量趋势')).toBeInTheDocument()
+
+    // 切换趋势图到字符视图
+    fireEvent.click(screen.getByRole('button', { name: '字符' }))
+    expect(screen.getByText('每日字符用量趋势')).toBeInTheDocument()
+
+    // 顶栏前缀缓存一键开关
+    const cacheSwitch = screen.getByRole('switch')
+    expect(cacheSwitch).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(cacheSwitch)
+    await waitFor(() => {
+      expect(cacheSwitch).toHaveAttribute('aria-checked', 'false')
+    })
+  })
 })

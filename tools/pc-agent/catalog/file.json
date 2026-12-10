@@ -73,6 +73,40 @@
       ],
       "evidence": [],
       "pendingReason": null
+    },
+    {
+      "id": "file.getPathForFile",
+      "apiPath": "window.api.file.getPathForFile",
+      "origin": "contract",
+      "kind": "method",
+      "status": "unregistered",
+      "signature": "getPathForFile(file: File): string",
+      "params": [
+        {
+          "name": "file",
+          "type": "File",
+          "required": true,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "description": "",
+      "layer": null,
+      "write": false,
+      "requires": [],
+      "redactKeys": [],
+      "awaitTask": null,
+      "control": false,
+      "dialog": null,
+      "modes": [],
+      "targetRef": null,
+      "preconditions": [],
+      "sideEffect": null,
+      "cancelable": null,
+      "waitFor": null,
+      "assertions": [],
+      "evidence": [],
+      "pendingReason": null
     }
   ]
 }

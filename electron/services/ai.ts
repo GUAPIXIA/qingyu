@@ -561,6 +561,7 @@ export function registerAIIPC(ipcMain: IpcMain): void {
         usage: completion.usage,
         // 阶段8（§4.4/§4.7）：提前中止作为结构化元数据下发，渲染层不解析错误文本
         ...(completion.earlyAbort ? { earlyAbort: true, terminationCause: 'reasoning_gate_exceeded' as const } : {}),
+        ...(completion.prefillDropped ? { prefillDropped: true } : {}),
       })
     } catch (e) {
       const err = e as Error

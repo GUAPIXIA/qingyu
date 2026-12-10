@@ -362,4 +362,73 @@ describe('QuickSettingsPanel', () => {
     fireEvent.change(screen.getByLabelText('群聊预设'), { target: { value: 'preset-1' } })
     expect(onSaveGroup).toHaveBeenCalledWith(expect.objectContaining({ presetId: 'preset-1' }))
   })
+
+  it('条目化预设在快捷设置面板露出「预设条目快捷开关」并可即时开关落盘', async () => {
+    const modularPreset = {
+      id: 'preset-mod',
+      name: 'ST 编排预设',
+      description: '',
+      systemPrompt: '',
+      jailbreak: '',
+      temperature: 0.8,
+      topP: 0.95,
+      maxTokens: 0,
+      frequencyPenalty: 0,
+      presencePenalty: 0,
+      maxContext: 0,
+      isBuiltin: false,
+      promptMode: 'modular' as const,
+      promptEntries: [
+        {
+          id: 'style-1',
+          name: '克制短句文风',
+          enabled: true,
+          marker: false,
+          role: 'system' as const,
+          content: '短句克制',
+          injectionPosition: 'relative' as const,
+          quickToggle: true,
+        },
+        {
+          id: 'chatHistory',
+          name: '历史对话',
+          enabled: true,
+          marker: true,
+          markerId: 'chatHistory' as const,
+          role: 'system' as const,
+          content: '',
+          injectionPosition: 'relative' as const,
+        },
+      ],
+    }
+    useChatStore.setState({ activePresetId: 'preset-mod' })
+    vi.mocked(window.api.preset.list).mockResolvedValueOnce([modularPreset])
+    vi.mocked(window.api.preset.save).mockImplementation(async (p) => p)
+
+    render(
+      <QuickSettingsPanel
+        open
+        onClose={vi.fn()}
+        messages={[]}
+        onShowContextViewer={vi.fn()}
+        onShowBgPanel={vi.fn()}
+        onExport={vi.fn()}
+        onClearConfirm={vi.fn()}
+      />,
+    )
+
+    const toggleHeader = await screen.findByText('预设条目快捷开关')
+    fireEvent.click(toggleHeader)
+    const entryCheckbox = await screen.findByLabelText('克制短句文风')
+    fireEvent.click(entryCheckbox)
+    await act(async () => {})
+    expect(window.api.preset.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'preset-mod',
+        promptEntries: expect.arrayContaining([
+          expect.objectContaining({ id: 'style-1', enabled: false }),
+        ]),
+      }),
+    )
+  })
 })

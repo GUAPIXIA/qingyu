@@ -37,6 +37,8 @@ export interface BuiltChatContext {
   responseIntent: ResponsePolicy['mode'] | null
   /** S5：自动模式场景系数（写入观测） */
   sceneFactor: number
+  /** 本轮实际附加到消息末尾的回复预填文本（供流式层与正文落盘合并，K4） */
+  appliedPrefill?: string
 }
 
 export function buildChatContext(
@@ -112,6 +114,7 @@ export function buildChatContext(
     responsePolicy: result.responsePolicy,
     responseIntent: result.responseIntent,
     sceneFactor: result.sceneFactor,
+    ...(result.appliedPrefill ? { appliedPrefill: result.appliedPrefill } : {}),
   }
 }
 

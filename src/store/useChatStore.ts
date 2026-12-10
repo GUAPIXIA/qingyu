@@ -37,6 +37,8 @@ const createChatStoreState: StateCreator<ChatStoreState> = (set, get) => ({
   translatingMessages: {},
   showTranslationIds: new Set(),
   editingMessageId: null,
+  pendingScrollMessageId: null,
+  highlightedMessageId: null,
 
   // 阶段 4B：动作实现按会话/消息/生成三组拆分到 features/chat，此处仅组合注入
   ...createChatSessionActions(set, get),

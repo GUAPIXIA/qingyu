@@ -227,12 +227,67 @@
       "pendingReason": null
     },
     {
+      "id": "group.forkSession",
+      "apiPath": "window.api.group.forkSession",
+      "origin": "contract",
+      "kind": "method",
+      "status": "mapped",
+      "signature": "forkSession(groupId: string, sourceSessionId: string, branchMessageId: string, opts?: ChatForkSessionOptions): Promise<GroupForkSessionResult>",
+      "params": [
+        {
+          "name": "groupId",
+          "type": "string",
+          "required": true,
+          "rest": false
+        },
+        {
+          "name": "sourceSessionId",
+          "type": "string",
+          "required": true,
+          "rest": false
+        },
+        {
+          "name": "branchMessageId",
+          "type": "string",
+          "required": true,
+          "rest": false
+        },
+        {
+          "name": "opts",
+          "type": "ChatForkSessionOptions",
+          "required": false,
+          "rest": false
+        }
+      ],
+      "returns": "Promise<GroupForkSessionResult>",
+      "description": "从指定消息原子创建群聊剧情分支",
+      "layer": "ipc",
+      "write": true,
+      "requires": [],
+      "redactKeys": [],
+      "awaitTask": null,
+      "control": false,
+      "dialog": null,
+      "modes": [],
+      "targetRef": null,
+      "preconditions": [],
+      "sideEffect": "新增带血缘元数据的群聊分支会话并拷贝分叉点前消息",
+      "cancelable": false,
+      "waitFor": null,
+      "assertions": [
+        "返回新分支 session 与截断拷贝后的 messages",
+        "listSessions 可读回新分支血缘"
+      ],
+      "evidence": [],
+      "pendingReason": null
+    },
+    {
       "id": "group.deleteSession",
       "apiPath": "window.api.group.deleteSession",
       "origin": "contract",
       "kind": "method",
       "status": "mapped",
-      "signature": "deleteSession(groupId: string, sessionId: string): Promise<void>",
+      "signature": "deleteSession(groupId: string, sessionId: string, opts?: { cascadeChildren?: boolean }): Promise<void>",
       "params": [
         {
           "name": "groupId",
@@ -244,6 +299,12 @@
           "name": "sessionId",
           "type": "string",
           "required": true,
+          "rest": false
+        },
+        {
+          "name": "opts",
+          "type": "{ cascadeChildren?: boolean }",
+          "required": false,
           "rest": false
         }
       ],

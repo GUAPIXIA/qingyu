@@ -21,6 +21,7 @@ import { convertMessages } from '../../shared/chat-core/promptConverters'
 import { resolveEffectiveTemplate } from '../../shared/chat-core/chatTemplates'
 import { fitLayeredMemoryBudget, formatMemoryFacts } from '../../shared/chat-core/memory'
 import { expandMacros, buildMacroContext } from '../../shared/chat-core/macros'
+import { extractModularPromptBuckets, isModularPreset } from '../../shared/chat-core/promptComposer'
 import { logInfo, logWarn } from '../lib/logger'
 import { DEFAULT_LOREBOOK_SCAN_DEPTH, TOKEN_BUDGET_SAFETY, resolveLorebookScanDepth } from '../../shared/chat-core/chatConstants'
 import { markPendingGroupCompression } from '../features/group-chat/requestRunner'
@@ -47,6 +48,8 @@ import { resolveGroupRequestPlan } from './groupRequestPlan'
 import { withReasoningSamples } from './usageProfileCache'
 import { withReasoningGate } from './reasoningGateState'
 import { enabledProfileOverride, resolveEffectiveContextLimit } from '../../shared/modelOutputProfile'
+import { applyPromptRegexRules, resolvePromptRegexRules } from '../../shared/chat-core/regex'
+import { useRegexStore } from './useRegexStore'
 
 /** 群聊上下文组装结果：消息 + 本轮世界书触发键 / 超限压缩请求（调用方写回 store） */
 export interface GroupContextBuildResult {
@@ -344,12 +347,30 @@ export function buildGroupChatContext(
     systemContent += lorebookAtEnd
   }
 
-  // 预设 systemPrompt 和 jailbreak（在 token 预算裁剪前注入，确保计入上下文长度）
-  if (preset?.systemPrompt) {
-    systemContent += '\n\n' + replaceVariables(preset.systemPrompt, userName, charNameForVars)
-  }
-  if (preset?.jailbreak && preset.jailbreak.trim()) {
-    systemContent += '\n\n' + replaceVariables(preset.jailbreak, userName, charNameForVars)
+  // 预设：扁平走 systemPrompt/jailbreak；条目化提取三桶（历史前 / 深度 / 历史后）
+  const groupMacroCtx = buildMacroContext(state.messages.map((m) => ({
+    role: (m.characterId === '__user__' || m.characterId === '__free__') ? 'user' as const : 'assistant' as const,
+    content: m.content,
+  })), {
+    userName,
+    charName: charNameForVars,
+    groupName: group.name,
+  })
+  const modularBuckets = isModularPreset(preset)
+    ? extractModularPromptBuckets(preset, {
+        userName,
+        charName: charNameForVars,
+        generationType: 'normal',
+        macroCtx: groupMacroCtx,
+      })
+    : null
+  if (!modularBuckets) {
+    if (preset?.systemPrompt) {
+      systemContent += '\n\n' + replaceVariables(preset.systemPrompt, userName, charNameForVars)
+    }
+    if (preset?.jailbreak && preset.jailbreak.trim()) {
+      systemContent += '\n\n' + replaceVariables(preset.jailbreak, userName, charNameForVars)
+    }
   }
 
   // 最终行为约束：与 chatMode 正交，并在桌面端与桥接端复用同一共享构建函数。
@@ -392,6 +413,11 @@ export function buildGroupChatContext(
   }
   usedTokens += [...lorebookRenderPlan.chat, ...lorebookRenderPlan.authorsNoteBottom]
     .reduce((sum, item) => sum + estimateTokens(typeof item === 'string' ? item : item.content, model), 0)
+  if (modularBuckets) {
+    usedTokens += [...modularBuckets.beforeHistory, ...modularBuckets.afterHistory]
+      .reduce((sum, item) => sum + estimateTokens(item.content, model), 0)
+    usedTokens += modularBuckets.inChat.reduce((sum, item) => sum + estimateTokens(item.content, model), 0)
+  }
   // 图片 token 预算：群聊用户消息的图片按固定估算值计入
   const historyImageTokens = state.messages.reduce(
     (s, m) => s + (m.characterId === '__user__' ? estimateImageTokens(m.images?.length ?? 0) : 0),
@@ -399,9 +425,32 @@ export function buildGroupChatContext(
   )
   usedTokens += historyImageTokens
 
+  // promptOnly 发送前非破坏性正则（按发言角色作用域 + 倒序深度过滤；不改动 state.messages 原文）
+  const persistedRegexRules = useRegexStore.getState().rules
+  const globalPromptRules = resolvePromptRegexRules(persistedRegexRules, null)
+  const promptRulesByCharId = new Map<string, ReturnType<typeof resolvePromptRegexRules>>()
+  for (const mChar of members) {
+    const rules = resolvePromptRegexRules(persistedRegexRules, mChar)
+    if (rules.length > 0) promptRulesByCharId.set(mChar.id, rules)
+  }
+  const hasAnyPromptRules = globalPromptRules.length > 0 || promptRulesByCharId.size > 0
+  const promptFilteredMessages = hasAnyPromptRules
+    ? state.messages.map((m, idx) => {
+        if (!m.content) return m
+        const depth = state.messages.length - 1 - idx
+        const isUserMsg = m.characterId === '__user__'
+        const rules = isUserMsg
+          ? globalPromptRules
+          : (promptRulesByCharId.get(m.characterId) ?? globalPromptRules)
+        if (rules.length === 0) return m
+        const next = applyPromptRegexRules(m.content, rules, isUserMsg ? 'input' : 'output', { depth })
+        return next === m.content ? m : { ...m, content: next }
+      })
+    : state.messages
+
   // 按 token 预算裁剪历史消息（共享工具，含被裁剪范围记录）
   const { recent: recentMessages, droppedStartTs, droppedEndTs, droppedTokens, droppedEndIndex } = cropHistory(
-    state.messages, usedTokens, budgetBase, model,
+    promptFilteredMessages, usedTokens, budgetBase, model,
   )
 
   // 上下文溢出压缩（P0-1）：有压缩摘要则注入；否则若裁剪量超阈值，标记异步压缩
@@ -458,6 +507,9 @@ export function buildGroupChatContext(
   if (personaBlock && personaInjection.position === 'separate') {
     context.push({ role: 'system', content: personaBlock, keepSeparate: true })
   }
+  if (modularBuckets) {
+    context.push(...modularBuckets.beforeHistory)
+  }
 
   const historyContext: { role: 'system' | 'user' | 'assistant'; content: string; keepSeparate?: boolean }[] = []
   // 上下文溢出压缩摘要：置于历史段最前
@@ -484,16 +536,22 @@ export function buildGroupChatContext(
   lorebookRenderPlan.authorsNoteBottom.forEach((content, index) => {
     depthInserts.push({ content, depth: 0, order: -2_000 + index })
   })
+  if (modularBuckets && modularBuckets.inChat.length > 0) {
+    depthInserts.push(...modularBuckets.inChat)
+  }
   const depthInjected = applyDepthInserts(
     historyContext,
     depthInserts,
     (content) => ({ role: 'system' as const, content, keepSeparate: true }),
-    (content, role) => ({ role: (role ?? 'system') as 'system', content, keepSeparate: true }),
+    (content, role) => ({ role: (role ?? 'system') as 'system' | 'user' | 'assistant', content, keepSeparate: true }),
   )
 
   // 后历史指令（mention/polling 模式注入目标角色，free 模式注入所有成员，复用预计算结果）
   if (postHistoryText.trim()) {
     depthInjected.push({ role: 'system', content: postHistoryText.trim() })
+  }
+  if (modularBuckets && modularBuckets.afterHistory.length > 0) {
+    depthInjected.push(...modularBuckets.afterHistory)
   }
 
   // Instruct 模板：appendAssistantPrefix 时追加空 assistant 消息
@@ -508,12 +566,19 @@ export function buildGroupChatContext(
   }
 
   // 后处理：合并连续消息 + 按 provider 格式转换
-  let processedContext = mergeConsecutiveMessages([...context, ...depthInjected])
   const provider = profile?.provider || 'openai'
-  processedContext = convertMessages(provider, processedContext, {
-    charName: charNameForVars || '角色',
-    userName,
-  })
+  const rawCombined = [...context, ...depthInjected]
+  const processedContext = isModularPreset(preset)
+    ? convertMessages(
+        provider,
+        rawCombined,
+        { charName: charNameForVars || '角色', userName },
+        { postProcessing: preset.promptPostProcessing ?? 'merge' },
+      )
+    : convertMessages(provider, mergeConsecutiveMessages(rawCombined), {
+        charName: charNameForVars || '角色',
+        userName,
+      })
 
   void opts
   return {

@@ -41,6 +41,7 @@ const mockApi: Partial<ExposedAPI> = {
   chat: {
     listSessions: vi.fn().mockResolvedValue([]),
     createSession: vi.fn().mockResolvedValue({ id: 'test-session', characterId: 'test-char', title: 'Test' }),
+    forkSession: vi.fn().mockResolvedValue({ session: { id: 'test-branch', characterId: 'test-char', title: 'Test · 分支' }, messages: [] }),
     listMessages: vi.fn().mockResolvedValue([]),
     commitFeatureResult: vi.fn().mockResolvedValue(true),
     saveMessage: vi.fn().mockResolvedValue(undefined),
@@ -78,6 +79,9 @@ const mockApi: Partial<ExposedAPI> = {
     delete: vi.fn().mockResolvedValue(undefined),
     listSessions: vi.fn().mockResolvedValue([]),
     createSession: vi.fn().mockResolvedValue({ id: 'test' }),
+    forkSession: vi.fn().mockResolvedValue({ session: { id: 'test-branch', groupId: 'g1', title: '分支', messageCount: 0, createdAt: 0, updatedAt: 0 }, messages: [] }),
+    deleteSession: vi.fn().mockResolvedValue(undefined),
+    renameSession: vi.fn().mockResolvedValue(undefined),
     listMessages: vi.fn().mockResolvedValue([]),
     commitFeatureResult: vi.fn().mockResolvedValue(true),
     saveMessage: vi.fn().mockResolvedValue(undefined),
@@ -126,6 +130,7 @@ const mockApi: Partial<ExposedAPI> = {
   file: {
     selectImage: vi.fn().mockResolvedValue(null),
     readImageAsBase64: vi.fn().mockResolvedValue(''),
+    getPathForFile: vi.fn((file: File) => (file as unknown as { path?: string }).path ?? ''),
   } as any,
   imageGen: {
     generate: vi.fn().mockResolvedValue({ success: false, error: 'not mocked' }),

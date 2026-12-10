@@ -33,6 +33,7 @@ import {
 import {
   attachSpatialAiSession,
   createSession,
+  forkSession,
   listSessions,
   renameSession,
   setMemoryMode,
@@ -40,6 +41,8 @@ import {
   updateMemory,
   updateSession,
   updateSpatialBindingIfMatches,
+  type ForkSessionOptions,
+  type ForkSessionResult,
 } from './sessionUseCases'
 import { commitFeatureResult, deleteMessage } from './messageUseCases'
 
@@ -95,6 +98,19 @@ export const chatData = {
   ): Promise<ChatSession> => {
     safeId(characterId)
     return createSession(characterId, title, personaId, lorebookIds)
+  },
+
+  /** 原子分叉会话（与 IPC handler 同一路径，保留血缘与 K2 防剧透长记忆策略） */
+  forkSession: async (
+    characterId: string,
+    sourceSessionId: string,
+    branchMessageId: string,
+    opts?: ForkSessionOptions,
+  ): Promise<ForkSessionResult> => {
+    safeId(characterId)
+    safeId(sourceSessionId)
+    safeId(branchMessageId)
+    return forkSession(characterId, sourceSessionId, branchMessageId, opts)
   },
 
   /** 更新记忆摘要（与 IPC handler 同一路径） */

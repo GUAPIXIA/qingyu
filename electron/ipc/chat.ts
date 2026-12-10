@@ -15,6 +15,7 @@ import {
   clearChat,
   createSession,
   deleteSession,
+  forkSession,
   getMemoryHistory,
   listSessions,
   renameSession,
@@ -22,6 +23,7 @@ import {
   toggleMemory,
   updateMemory,
   updateSession,
+  type ForkSessionOptions,
 } from '../features/chat/sessionUseCases'
 import {
   commitFeatureResult,
@@ -51,10 +53,21 @@ export function registerChatIPC(ipcMain: IpcMain): void {
     return session
   })
 
-  safeHandle(ipcMain, 'chat:deleteSession', async (_e, characterId: string, sessionId: string) => {
+  safeHandle(ipcMain, 'chat:forkSession', async (_e, characterId: string, sourceSessionId: string, branchMessageId: string, opts?: ForkSessionOptions) => {
+    safeId(characterId)
+    safeId(sourceSessionId)
+    if (typeof branchMessageId !== 'string' || branchMessageId.length === 0 || branchMessageId.length > 256) {
+      throw new Error('参数无效：branchMessageId 必须为非空字符串')
+    }
+    const result = await forkSession(characterId, sourceSessionId, branchMessageId, opts)
+    notifySessionUpdated({ sessionId: result.session.id, change: 'created' })
+    return result
+  })
+
+  safeHandle(ipcMain, 'chat:deleteSession', async (_e, characterId: string, sessionId: string, opts?: { cascadeChildren?: boolean }) => {
     safeId(characterId)
     safeId(sessionId)
-    const result = await deleteSession(characterId, sessionId)
+    const result = await deleteSession(characterId, sessionId, opts)
     notifySessionUpdated({ sessionId, change: 'deleted' })
     return result
   })

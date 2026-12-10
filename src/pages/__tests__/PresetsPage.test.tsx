@@ -129,4 +129,135 @@ describe('PresetsPage', () => {
     expect(notice.textContent).toContain('已转换标准格式')
     expect(notice.textContent).toContain('top_k、min_p')
   })
+
+  it('导入 SillyTavern 现代预设后展示结构化摘要，并支持条目开关/排序与导出 ST 格式', async () => {
+    const modularPreset: Preset = {
+      id: 'st-imported-1',
+      name: '社区 ST 预设',
+      description: '',
+      systemPrompt: '主规则',
+      jailbreak: '',
+      maxContext: 32768,
+      temperature: 0.9,
+      topP: 0.95,
+      maxTokens: 0,
+      frequencyPenalty: 0,
+      presencePenalty: 0,
+      isBuiltin: false,
+      promptMode: 'modular',
+      sourceFormat: 'sillytavern',
+      assistantPrefill: '苏晚轻声道：',
+      promptEntries: [
+        {
+          id: 'main',
+          name: '主提示词',
+          enabled: true,
+          marker: false,
+          role: 'system',
+          content: '主规则内容',
+          injectionPosition: 'relative',
+          source: 'st_import',
+        },
+        {
+          id: 'chatHistory',
+          name: '历史对话',
+          enabled: true,
+          marker: true,
+          markerId: 'chatHistory',
+          role: 'system',
+          content: '',
+          injectionPosition: 'relative',
+          source: 'st_import',
+        },
+        {
+          id: 'depth-rule',
+          name: '深度文风',
+          enabled: true,
+          marker: false,
+          role: 'system',
+          content: '短句克制',
+          injectionPosition: 'in_chat',
+          injectionDepth: 2,
+          injectionOrder: 100,
+          source: 'st_import',
+        },
+      ],
+    }
+
+    vi.mocked(window.api.preset.list)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([modularPreset])
+    vi.mocked(window.api.preset.importJson).mockResolvedValueOnce({
+      sourceFormat: 'sillytavern',
+      unsupportedFields: ['custom_x'],
+      preset: modularPreset,
+      summary: {
+        totalEntries: 3,
+        enabledEntries: 3,
+        inChatEntries: 1,
+        hasAssistantPrefill: true,
+        matchedOrderScope: 100001,
+        originalMaxTokens: 4096,
+        notices: ['已沿用轻语自动输出预算'],
+      },
+    })
+    vi.mocked(window.api.preset.save).mockImplementation(async (p) => p)
+
+    render(<PresetsPage />)
+    await waitFor(() => expect(window.api.preset.list).toHaveBeenCalled())
+    fireEvent.click(screen.getAllByRole('button', { name: /导入/ })[0])
+
+    const notice = await screen.findByRole('status')
+    expect(notice.textContent).toContain('SillyTavern 预设')
+    expect(notice.textContent).toContain('启用 3/3 条')
+    expect(notice.textContent).toContain('含 1 条深度注入')
+    expect(notice.textContent).toContain('含回复预填')
+    expect(notice.textContent).toContain('原上限 4096')
+
+    // 点击卡片打开条目编排视图
+    fireEvent.click(await screen.findByText('社区 ST 预设'))
+    expect(screen.getByRole('list', { name: 'Prompt 条目列表' })).toBeInTheDocument()
+    expect(screen.getByText('@深度 2')).toBeInTheDocument()
+
+    // 切换某条开关并保存
+    const depthToggle = screen.getByLabelText('启用 深度文风')
+    fireEvent.click(depthToggle)
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(window.api.preset.save).toHaveBeenCalled())
+    const savedArg = vi.mocked(window.api.preset.save).mock.calls[0][0]
+    expect(savedArg.promptEntries?.find((e) => e.id === 'depth-rule')?.enabled).toBe(false)
+
+    // 导出 ST 格式
+    fireEvent.click(screen.getByRole('button', { name: /导出 ST 格式/ }))
+    await waitFor(() => {
+      expect(window.api.preset.exportJson).toHaveBeenCalledWith('st-imported-1', undefined, 'sillytavern')
+    })
+  })
+
+  it('扁平预设支持在编辑弹窗中一键切换为条目编排', async () => {
+    const flatPreset: Preset = {
+      id: 'flat-upgrade-1',
+      name: '扁平预设',
+      description: '',
+      systemPrompt: '传统主提示',
+      jailbreak: '传统破限',
+      maxContext: 0,
+      temperature: 0.8,
+      topP: 0.95,
+      maxTokens: 0,
+      frequencyPenalty: 0,
+      presencePenalty: 0,
+      isBuiltin: false,
+    }
+    vi.mocked(window.api.preset.list).mockResolvedValueOnce([flatPreset])
+
+    render(<PresetsPage />)
+    fireEvent.click(await screen.findByText('扁平预设'))
+    expect(screen.getByPlaceholderText('系统提示词...')).toHaveValue('传统主提示')
+
+    fireEvent.click(screen.getByRole('button', { name: /切换为条目编排/ }))
+    expect(screen.getByRole('list', { name: 'Prompt 条目列表' })).toBeInTheDocument()
+    expect(screen.getByText('主提示词')).toBeInTheDocument()
+    expect(screen.getByText('后置指令')).toBeInTheDocument()
+  })
 })

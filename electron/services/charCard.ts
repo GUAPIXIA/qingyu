@@ -12,6 +12,7 @@ import { validateCharacterCard, formatValidationErrors } from './charCardValidat
 import { readPngTextChunks, writePngTextChunk, detectMimeType } from './charCardPng'
 import { downloadImageAsBase64 } from './charCardDownload'
 import { importLorebookWithRegistry } from './lorebookAdapters/registry'
+import { convertStRegexScript } from '../../shared/chat-core/regex'
 import { commitThroughDomain, deleteThroughDomain, writeThroughDomain, type DomainWriteFile } from '../domain/syncDomainService'
 
 const log = createLogger('charCard')
@@ -785,42 +786,13 @@ export async function reloadAvatarFromUrl(characterId: string, url: string, prox
 
 // ===================== 角色卡前端扩展适配（regex_scripts / quick_replies） =====================
 
-/** 官方 SillyTavern regex_scripts 条目 → 项目 RegexRule（不支持的返回 null） */
-function convertRegexScript(script: unknown): RegexRule | null {
-  if (!script || typeof script !== 'object') return null
-  const s = script as Record<string, unknown>
-  const pattern = typeof s.findRegex === 'string' ? s.findRegex : ''
-  if (!pattern) return null
-  const replacement = typeof s.replaceString === 'string' ? s.replaceString : ''
-
-  // promptOnly：仅作用在 prompt 阶段，项目无此阶段 → 跳过
-  if (s.promptOnly === true) return null
-
-  // placement → scope（ST 默认 user_input + ai_output = both）
-  const placement: unknown[] = Array.isArray(s.placement) ? s.placement : []
-  const hasInput = placement.length === 0 || placement.includes('user_input')
-  const hasOutput = placement.length === 0 || placement.includes('ai_output')
-  const scope: RegexRule['scope'] = hasInput && hasOutput ? 'both' : hasInput ? 'input' : 'output'
-
-  // markdownOnly：仅 output 有 markdown 阶段（input 规则实际不会生效 → 跳过）
-  let stage: RegexRule['stage'] = 'text'
-  if (s.markdownOnly === true) {
-    if (!hasOutput) return null
-    stage = 'markdown'
-  }
-
-  return {
+/** 官方 SillyTavern regex_scripts 条目 → 项目 RegexRule（委托共享转换器并绑定角色 ID） */
+function convertRegexScript(script: unknown, characterId: string): RegexRule | null {
+  return convertStRegexScript(script, {
+    characterId,
+    groupName: '角色卡导入',
     id: nanoid(),
-    name: typeof s.scriptName === 'string' && s.scriptName.trim() ? s.scriptName : '角色卡正则',
-    pattern,
-    replacement,
-    // ST 默认大小写不敏感
-    flags: 'gi',
-    enabled: s.disabled !== true,
-    scope,
-    group: '角色卡导入',
-    stage,
-  }
+  })
 }
 
 /** 官方 SillyTavern quick_replies 条目 → 项目 QuickReply（不支持的返回 null） */
@@ -871,16 +843,16 @@ export function importCardFrontendExtensions(character: Character): CardExtrasRe
     try {
       if (existsSync(rulesPath)) existing = JSON.parse(readFileSync(rulesPath, 'utf-8')) as RegexRule[]
     } catch { /* 文件损坏则从空列表开始 */ }
-    const existingKeys = new Set(existing.map(r => `${r.pattern}|${r.scope}|${r.stage ?? 'text'}`))
+    const existingKeys = new Set(existing.map(r => `${r.characterId ?? ''}|${r.pattern}|${r.scope}|${r.stage ?? 'text'}`))
     const added: RegexRule[] = []
     for (const script of exts.regex_scripts) {
-      const rule = convertRegexScript(script)
+      const rule = convertRegexScript(script, character.id)
       if (!rule) {
         const s = script as Record<string, unknown> | null
         if (s && typeof s.scriptName === 'string') result.skipped.push(`正则「${s.scriptName}」`)
         continue
       }
-      const key = `${rule.pattern}|${rule.scope}|${rule.stage}`
+      const key = `${rule.characterId ?? ''}|${rule.pattern}|${rule.scope}|${rule.stage}`
       if (existingKeys.has(key)) continue // 已导入过（幂等）
       existingKeys.add(key)
       existing.push(rule)

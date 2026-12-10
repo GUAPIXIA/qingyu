@@ -22,6 +22,8 @@ import { usePersonaStore } from '../store/usePersonaStore'
 import { cachedReasoningSamplesFor } from '../store/usageProfileCache'
 import { lorebookCache } from '../features/lorebook/lorebookCache'
 import { withResolvedSessionPersona } from '../../shared/personaResolution'
+import { filterContextRegexRules } from '../../shared/chat-core/regex'
+import { useRegexStore } from '../store/useRegexStore'
 /** 渲染层会话快照：直读 useChatStore（含 P0-2 语义检索命中） */
 function buildChatSnapshot(): ContextChatSnapshot {
   const store = useChatStore.getState()
@@ -77,7 +79,7 @@ export const rendererContextProvider: ContextDataProvider = {
       ? (await lorebookCache.refresh(chat.activeLorebookIds)).filter((lb) => lb.enabled)
       : []
 
-    const regexRules: RegexRule[] = await window.api.regex.list()
+    const regexRules: RegexRule[] = filterContextRegexRules(await window.api.regex.list(), character?.id)
 
     return {
       character,
@@ -134,7 +136,7 @@ export function syncBuildData(
       profile,
     },
     lorebooks: lorebookCache.getAll(chat.activeLorebookIds),
-    regexRules: [],
+    regexRules: filterContextRegexRules(useRegexStore.getState().rules, character?.id),
     ...(reasoningSamples ? { reasoningSamples } : {}),
     ...(reasoningGate ? { reasoningGate } : {}),
   }

@@ -40,6 +40,23 @@ export interface TokenUsageInfo {
   totalTokens: number
   /** 推理 token 计数；上游未提供时缺省（观测层记 unknown，不填 0） */
   reasoningTokens?: number
+  /** 命中前缀缓存的输入 token 数 */
+  cacheReadTokens?: number
+  /** 写入前缀缓存的输入 token 数（Claude 专属） */
+  cacheWriteTokens?: number
+}
+
+/** 安全读取非负整数 token 字段；缺失或非法返回 undefined */
+export function nonNegativeInt(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? Math.floor(value)
+    : undefined
+}
+
+/** 判定 400 错误是否明确指向端点不支持 Prompt Caching 的 cache_control / 分块 system 字段 */
+export function isCacheControlRejectionError(status: number, errText: string): boolean {
+  if (status !== 400) return false
+  return /cache_control|ephemeral|system.*(?:must be|expected).*string|invalid.*(?:content\s*block|cache)/i.test(errText)
 }
 
 /** 推理 token 吃满输出额度且没有留下正文空间时给用户的可操作提示。 */

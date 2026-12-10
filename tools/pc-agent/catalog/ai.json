@@ -425,11 +425,11 @@
       "origin": "contract",
       "kind": "method",
       "status": "unregistered",
-      "signature": "onUsage(callback: (data: { requestId: string; promptTokens: number; completionTokens: number; totalTokens: number }) => void): () => void",
+      "signature": "onUsage(callback: (data: { requestId: string; promptTokens: number; completionTokens: number; totalTokens: number; reasoningTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number }) => void): () => void",
       "params": [
         {
           "name": "callback",
-          "type": "(data: { requestId: string; promptTokens: number; completionTokens: number; totalTokens: number }) => void",
+          "type": "(data: { requestId: string; promptTokens: number; completionTokens: number; totalTokens: number; reasoningTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number }) => void",
           "required": true,
           "rest": false
         }

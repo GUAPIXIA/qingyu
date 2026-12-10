@@ -11,7 +11,7 @@ import { DIRS, readJson, serializeJson, withFileLock } from './storage'
 import { join } from 'node:path'
 import { createLogger } from './logger'
 import { nanoid } from 'nanoid'
-import type { UsageRecord } from '../../shared/types'
+import type { AggregatedUsage, ProviderType, UsageRecord, UsageSummary } from '../../shared/types'
 import { getUsageDayKey } from '../../shared/usageDate'
 import { app } from 'electron'
 import { commitThroughDomain, ensureSyncDomain, getSyncDomain, writeThroughDomain } from '../domain/syncDomainService'
@@ -44,6 +44,12 @@ export function usageRecordPayload(record: UsageRecord): Record<string, unknown>
     inputChars: record.inputChars,
     outputChars: record.outputChars,
     totalChars: record.totalChars,
+    ...(typeof record.promptTokens === 'number' ? { promptTokens: record.promptTokens } : {}),
+    ...(typeof record.completionTokens === 'number' ? { completionTokens: record.completionTokens } : {}),
+    ...(typeof record.cacheReadTokens === 'number' ? { cacheReadTokens: record.cacheReadTokens } : {}),
+    ...(typeof record.cacheWriteTokens === 'number' ? { cacheWriteTokens: record.cacheWriteTokens } : {}),
+    ...(typeof record.reasoningTokens === 'number' ? { reasoningTokens: record.reasoningTokens } : {}),
+    ...(typeof record.provider === 'string' && record.provider ? { provider: record.provider } : {}),
   }
 }
 
@@ -70,6 +76,18 @@ export function recordUsage(record: Omit<UsageRecord, 'id'>): Promise<UsageRecor
     const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
     const ts = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : Date.now())
 
+    const optNum = (v: unknown): number | undefined =>
+      typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : undefined
+    const optProvider = (v: unknown): ProviderType | undefined =>
+      typeof v === 'string' && v.length > 0 && v.length <= 32 ? (v as ProviderType) : undefined
+
+    const promptTokens = optNum(record.promptTokens)
+    const completionTokens = optNum(record.completionTokens)
+    const cacheReadTokens = optNum(record.cacheReadTokens)
+    const cacheWriteTokens = optNum(record.cacheWriteTokens)
+    const reasoningTokens = optNum(record.reasoningTokens)
+    const provider = optProvider(record.provider)
+
     const clean: Omit<UsageRecord, 'id'> = {
       timestamp: ts(record.timestamp),
       characterId: str(record.characterId, 'unknown'),
@@ -78,6 +96,12 @@ export function recordUsage(record: Omit<UsageRecord, 'id'>): Promise<UsageRecor
       inputChars: num(record.inputChars),
       outputChars: num(record.outputChars),
       totalChars: num(record.totalChars),
+      ...(promptTokens !== undefined ? { promptTokens } : {}),
+      ...(completionTokens !== undefined ? { completionTokens } : {}),
+      ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}),
+      ...(cacheWriteTokens !== undefined ? { cacheWriteTokens } : {}),
+      ...(reasoningTokens !== undefined ? { reasoningTokens } : {}),
+      ...(provider !== undefined ? { provider } : {}),
     }
 
     const records = loadUsage()
@@ -176,18 +200,40 @@ export function clearUsage(): void {
 /** 聚合维度 */
 export type UsageGroupBy = 'character' | 'session' | 'day' | 'model'
 
-/** 聚合结果项 */
-export interface AggregatedUsage {
-  key: string
-  inputChars: number
-  outputChars: number
-  totalChars: number
-  count: number
+export type { AggregatedUsage, UsageSummary }
+
+function accumulateTokens(
+  target: {
+    promptTokens: number
+    completionTokens: number
+    totalTokens: number
+    cacheReadTokens: number
+    cacheWriteTokens: number
+    reasoningTokens: number
+    tokenRecordCount: number
+  },
+  r: UsageRecord,
+): void {
+  const hasTokens = typeof r.promptTokens === 'number' || typeof r.completionTokens === 'number'
+  if (!hasTokens) return
+  const pt = Math.max(0, r.promptTokens ?? 0)
+  const ct = Math.max(0, r.completionTokens ?? 0)
+  const cr = Math.max(0, r.cacheReadTokens ?? 0)
+  const cw = Math.max(0, r.cacheWriteTokens ?? 0)
+  const rt = Math.max(0, r.reasoningTokens ?? 0)
+
+  target.promptTokens += pt
+  target.completionTokens += ct
+  target.totalTokens += pt + ct
+  target.cacheReadTokens += cr
+  target.cacheWriteTokens += cw
+  target.reasoningTokens += rt
+  target.tokenRecordCount += 1
 }
 
-/** 按维度聚合用量，返回数组按 totalChars 降序 */
+/** 按维度聚合用量：日视图按日期倒序，其余维度按 Token / 字符降序 */
 export function aggregateUsage(records: UsageRecord[], groupBy: UsageGroupBy, timeZone?: string): AggregatedUsage[] {
-  const map = new Map<string, AggregatedUsage>()
+  const map = new Map<string, Required<AggregatedUsage>>()
   for (const r of records) {
     let key: string
     switch (groupBy) {
@@ -214,6 +260,13 @@ export function aggregateUsage(records: UsageRecord[], groupBy: UsageGroupBy, ti
         outputChars: 0,
         totalChars: 0,
         count: 0,
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+        reasoningTokens: 0,
+        tokenRecordCount: 0,
       }
       map.set(key, agg)
     }
@@ -221,22 +274,18 @@ export function aggregateUsage(records: UsageRecord[], groupBy: UsageGroupBy, ti
     agg.outputChars += r.outputChars ?? 0
     agg.totalChars += r.totalChars ?? 0
     agg.count += 1
+    accumulateTokens(agg, r)
   }
   const result = Array.from(map.values())
-  // 日视图按日期倒序供表格展示；其他维度按用量降序。
+  // 日视图按日期倒序供表格展示；其他维度优先按精确 Token 降序，纯字符历史记录回退 totalChars 降序。
   result.sort(groupBy === 'day'
     ? (a, b) => b.key.localeCompare(a.key)
-    : (a, b) => b.totalChars - a.totalChars)
+    : (a, b) => (b.totalTokens - a.totalTokens) || (b.totalChars - a.totalChars))
   return result
 }
 
 /** 全局汇总 */
-export function getSummary(filter?: { startTs?: number; endTs?: number }): {
-  totalInput: number
-  totalOutput: number
-  totalChars: number
-  count: number
-} {
+export function getSummary(filter?: { startTs?: number; endTs?: number }): UsageSummary {
   let records = loadUsage()
   if (filter) {
     if (typeof filter.startTs === 'number') {
@@ -246,18 +295,24 @@ export function getSummary(filter?: { startTs?: number; endTs?: number }): {
       records = records.filter((r) => r.timestamp <= (filter.endTs as number))
     }
   }
-  let totalInput = 0
-  let totalOutput = 0
-  let totalChars = 0
-  for (const r of records) {
-    totalInput += r.inputChars ?? 0
-    totalOutput += r.outputChars ?? 0
-    totalChars += r.totalChars ?? 0
-  }
-  return {
-    totalInput,
-    totalOutput,
-    totalChars,
+  const summary: Required<UsageSummary> = {
+    totalInput: 0,
+    totalOutput: 0,
+    totalChars: 0,
     count: records.length,
+    promptTokens: 0,
+    completionTokens: 0,
+    totalTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    reasoningTokens: 0,
+    tokenRecordCount: 0,
   }
+  for (const r of records) {
+    summary.totalInput += r.inputChars ?? 0
+    summary.totalOutput += r.outputChars ?? 0
+    summary.totalChars += r.totalChars ?? 0
+    accumulateTokens(summary, r)
+  }
+  return summary
 }

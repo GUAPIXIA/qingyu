@@ -3,16 +3,25 @@ import { Dropdown } from './Dropdown'
 import { ConfirmDialog } from './ConfirmDialog'
 import { cn } from '../../lib/utils'
 import { usePersistentState } from '../../lib/usePersistentState'
-import { Layers, ChevronDown, Edit2, Trash2, Plus, Search, UserCircle } from 'lucide-react'
+import { Layers, ChevronDown, Edit2, Trash2, Plus, Search, UserCircle, GitBranch } from 'lucide-react'
 
 interface SessionSwitcherProps {
   /** 兼容单聊 SessionPreview[] 与群聊 GroupSession[]（均含 id/title/messageCount） */
-  sessions: Array<{ id: string; title: string; messageCount: number; personaId?: string | null }>
+  sessions: Array<{
+    id: string
+    title: string
+    messageCount: number
+    personaId?: string | null
+    parentSessionId?: string | null
+    branchFromIndex?: number
+  }>
   currentSessionId: string | null
   onSwitch: (sessionId: string) => void
   onRename: (sessionId: string, newTitle: string) => void | Promise<void>
   onDelete: (sessionId: string) => void | Promise<void>
   onCreate?: () => void
+  /** 打开可视化剧情分支树（单聊） */
+  onOpenBranchTree?: () => void
   /** 显示 persona 头像 */
   showPersona?: boolean
   getPersona?: (id?: string) => { avatar?: string } | undefined
@@ -32,6 +41,7 @@ export function SessionSwitcher({
   onRename,
   onDelete,
   onCreate,
+  onOpenBranchTree,
   showPersona = false,
   getPersona,
   variant = 'chat',
@@ -229,6 +239,12 @@ export function SessionSwitcher({
                       className="flex-1 text-left text-sm text-tavern-text truncate"
                       onClick={() => { onSwitch(s.id); setShowMenu(false) }}
                     >
+                      {s.parentSessionId && (
+                        <GitBranch
+                          className="inline w-3 h-3 mr-1 text-tavern-accent/80 align-[-2px]"
+                          aria-hidden="true"
+                        />
+                      )}
                       {s.title}
                       <span className="text-xs text-tavern-text-muted ml-2" aria-hidden="true">
                         ({s.messageCount}条)
@@ -306,6 +322,20 @@ export function SessionSwitcher({
             </div>
           )
         })}
+
+        {/* 可视化分支树快捷入口（单聊） */}
+        {isChat && onOpenBranchTree && (
+          <div className="border-t border-tavern-border-soft pt-1 mt-1">
+            <button
+              type="button"
+              onClick={() => { onOpenBranchTree(); setShowMenu(false) }}
+              className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-tavern-accent hover:bg-tavern-bg-hover transition-colors"
+            >
+              <GitBranch className="w-3.5 h-3.5" />
+              <span>打开可视化分支树</span>
+            </button>
+          </div>
+        )}
 
         {/* 新建会话按钮（Group 风格放在下拉内，Chat 风格通过 extra 传入） */}
         {!isChat && onCreate && (

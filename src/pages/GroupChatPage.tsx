@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useMemo } from 'react'
+import { useEffect, useState, useRef, useMemo, lazy, Suspense } from 'react'
 import type React from 'react'
 import { nanoid } from 'nanoid'
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
@@ -7,6 +7,12 @@ import { useGroupChatStore, stopRemainingSpeakers } from '../store/useGroupChatS
 import { usePersonaStore } from '../store/usePersonaStore'
 import { useSettingsStore } from '../store/useSettingsStore'
 import { useUIStore } from '../store/useUIStore'
+import { pushToast } from '../store/useToastStore'
+import { buildBranchesByMessageId } from '../../shared/chat-core/branchTree'
+
+const GroupBranchTreeModal = lazy(() =>
+  import('../components/chat/branch/BranchTreeModal').then((m) => ({ default: m.GroupBranchTreeModal })),
+)
 import { GroupChatMessage } from '../components/chat/GroupChatMessage'
 import { SpatialBoardPane } from '../components/chat/SpatialBoardPane'
 import { GroupChatInput } from '../components/chat/GroupChatInput'
@@ -36,6 +42,10 @@ import type { LorebookDiagnostics } from '../../shared/chat-core/lorebook'
 import type { GroupChat, GroupMessage, Lorebook, NarrativeMode, Preset } from '../../shared/types'
 import { getNarrativeModeLabel, resolveNarrativeMode } from '../../shared/narrativeMode'
 import { resolveDialogueDirectionsEnabled } from '../../shared/dialogueDirections'
+import { computeMessageWidgetWindow } from '../../shared/chat-core/widgetExtractor'
+import { resolveDisplayRegexRules } from '../../shared/chat-core/regex'
+import { resolveFrontendCardSettings } from '../../shared/defaults'
+import { useRegexStore } from '../store/useRegexStore'
 import { findLatestActionableGroupDirectionMessageId, findLatestActionableGroupReplyId } from '../components/chat/dialogueDirectionView'
 import {
   Plus,
@@ -73,9 +83,14 @@ export function GroupChatPage() {
   const saveGroup = useGroupChatStore((s) => s.saveGroup)
   const deleteGroup = useGroupChatStore((s) => s.deleteGroup)
   const createSession = useGroupChatStore((s) => s.createSession)
+  const forkSession = useGroupChatStore((s) => s.forkSession)
   const switchSession = useGroupChatStore((s) => s.switchSession)
   const deleteSession = useGroupChatStore((s) => s.deleteSession)
   const renameSession = useGroupChatStore((s) => s.renameSession)
+  const pendingScrollMessageId = useGroupChatStore((s) => s.pendingScrollMessageId)
+  const highlightedMessageId = useGroupChatStore((s) => s.highlightedMessageId)
+  const clearPendingScroll = useGroupChatStore((s) => s.clearPendingScroll)
+  const setHighlightedMessage = useGroupChatStore((s) => s.setHighlightedMessage)
   const clearChat = useGroupChatStore((s) => s.clearChat)
   const deleteMessage = useGroupChatStore((s) => s.deleteMessage)
   const editMessage = useGroupChatStore((s) => s.editMessage)
@@ -93,6 +108,8 @@ export function GroupChatPage() {
   const liveDiagnosticsSessionId = useGroupChatStore((s) => s.lastLorebookDiagnosticsSessionId)
   const loadPersonas = usePersonaStore((s) => s.loadPersonas)
   const settings = useSettingsStore((s) => s.settings)
+  const regexRules = useRegexStore((s) => s.rules)
+  const refreshRegexRules = useRegexStore((s) => s.refreshRules)
 
   // P-6 修复：引用回复查找 O(n)→O(1)——构建 id→message 索引，仅在 messages 变化时重建
   const messageMap = useMemo(() => {
@@ -108,6 +125,32 @@ export function GroupChatPage() {
   const actionableDirectionReplyId = useMemo(
     () => findLatestActionableGroupReplyId(messages),
     [messages],
+  )
+  useEffect(() => {
+    void refreshRegexRules()
+  }, [currentGroup?.id, refreshRegexRules])
+  const globalDisplayRegexRules = useMemo(
+    () => resolveDisplayRegexRules(regexRules, null),
+    [regexRules],
+  )
+  const displayRegexByCharacterId = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof resolveDisplayRegexRules>>()
+    for (const c of characters) {
+      map.set(c.id, resolveDisplayRegexRules(regexRules, c))
+    }
+    return map
+  }, [regexRules, characters])
+  const widgetWindow = useMemo(
+    () => computeMessageWidgetWindow(
+      messages,
+      resolveFrontendCardSettings(settings.frontendCards).maxActiveSandboxes,
+      {
+        getDisplayRegexRules: (msg) =>
+          (msg.characterId ? displayRegexByCharacterId.get(msg.characterId) : undefined)
+          ?? globalDisplayRegexRules,
+      },
+    ),
+    [messages, settings.frontendCards, displayRegexByCharacterId, globalDisplayRegexRules],
   )
 
   // P-8 修复：成员索引查找 O(n)→O(1)——itemContent 每条可见消息渲染都查 indexOf
@@ -135,6 +178,8 @@ export function GroupChatPage() {
   const [nameDraft, setNameDraft] = useState('')
   const [showSettings, setShowSettings] = useState(false)
   const [showQuickSettings, setShowQuickSettings] = useState(false)
+  const [showBranchTree, setShowBranchTree] = useState(false)
+  const [branchTreeFocusSessionId, setBranchTreeFocusSessionId] = useState<string | null>(null)
   const [lorebooks, setLorebooks] = useState<Lorebook[]>([])
   const [presets, setPresets] = useState<Preset[]>([])
   const virtuosoRef = useRef<VirtuosoHandle>(null)
@@ -182,6 +227,57 @@ export function GroupChatPage() {
   const setSidebarCollapsed = useUIStore((state) => state.setGroupListCollapsed)
   const currentSession = sessions.find((session) => session.id === currentSessionId)
   const dialogueDirectionsEnabled = resolveDialogueDirectionsEnabled(currentSession)
+
+  // 气泡内分支指示索引（O(1) 查找，与单聊 ChatPage 完全一致）
+  const branchesByMessageId = useMemo(
+    () => buildBranchesByMessageId(sessions, currentSessionId, messages),
+    [sessions, currentSessionId, messages],
+  )
+
+  // 全局快捷键 Ctrl+Shift+B 打开/关闭群聊剧情分支树
+  useEffect(() => {
+    if (!currentGroup) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault()
+        setBranchTreeFocusSessionId(null)
+        setShowBranchTree((v) => !v)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [currentGroup])
+
+  // 消费分支树跨分支/存档点跳转指令：滚动定位至目标楼层并柔和闪烁高亮 2.4 秒
+  useEffect(() => {
+    if (!pendingScrollMessageId || messages.length === 0) return
+    const idx = messages.findIndex((m) => m.id === pendingScrollMessageId)
+    if (idx < 0) return
+    clearPendingScroll()
+    const targetId = pendingScrollMessageId
+    const scrollTimer = window.setTimeout(() => {
+      virtuosoRef.current?.scrollToIndex({ index: idx, align: 'center', behavior: 'smooth' })
+      setHighlightedMessage(targetId)
+    }, 60)
+    const clearTimer = window.setTimeout(() => {
+      setHighlightedMessage(null)
+    }, 2400)
+    return () => {
+      window.clearTimeout(scrollTimer)
+      window.clearTimeout(clearTimer)
+    }
+  }, [pendingScrollMessageId, messages, clearPendingScroll, setHighlightedMessage])
+
+  const handleForkMessage = async (msg: GroupMessage) => {
+    if (!currentGroup || !currentSessionId) return
+    try {
+      await forkSession(currentGroup.id, currentSessionId, msg.id)
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err)
+      useGroupChatStore.setState({ error: `创建分支失败: ${reason}` })
+      pushToast({ variant: 'error', title: '创建分支失败', description: reason, durationMs: 4500 })
+    }
+  }
   // UEX-P2-12：按 sessionId 记忆滚动位置——滚动即记录，回来且消息加载完成后恢复
   const scrollMemory = useSessionScrollMemory({
     key: currentGroup && currentSessionId ? groupScrollKey(currentGroup.id, currentSessionId) : null,
@@ -610,6 +706,10 @@ export function GroupChatPage() {
                   onRename={(id, title) => renameSession(currentGroup.id, id, title)}
                   onDelete={(id) => deleteSession(currentGroup.id, id)}
                   onCreate={() => createSession(currentGroup.id)}
+                  onOpenBranchTree={() => {
+                    setBranchTreeFocusSessionId(null)
+                    setShowBranchTree(true)
+                  }}
                   extra={<div className="group-chat-header__session-extra flex items-center gap-1">
                     <button
                       onClick={() => createSession(currentGroup.id)}
@@ -797,6 +897,16 @@ export function GroupChatPage() {
                           onTranslate={
                             !isStreaming ? () => translateMessage(m.id) : undefined
                           }
+                          onFork={
+                            !currentSessionId || isStreaming ? undefined : () => void handleForkMessage(m)
+                          }
+                          linkedBranches={branchesByMessageId.get(m.id)}
+                          onSwitchBranch={(sid) => void switchSession(currentGroup.id, sid)}
+                          onOpenBranchTree={() => {
+                            setBranchTreeFocusSessionId(currentSessionId)
+                            setShowBranchTree(true)
+                          }}
+                          isHighlighted={highlightedMessageId === m.id}
                           isLast={index === messages.length - 1}
                           canRegenerateDirections={m.id === regeneratableDirectionMessageId}
                           canGenerateDirections={m.id === actionableDirectionReplyId}
@@ -807,6 +917,14 @@ export function GroupChatPage() {
                               ? () => handleRegenerateDirections(m)
                               : undefined
                           }
+                          allowAutoMountSandbox={widgetWindow.activeSandboxMessageIds.has(m.id)}
+                          prevStatusCard={widgetWindow.prevStatusCardByMessageId.get(m.id) ?? null}
+                          displayRegexRules={
+                            isAiMsg
+                              ? (displayRegexByCharacterId.get(m.characterId) ?? globalDisplayRegexRules)
+                              : undefined
+                          }
+                          messageDepth={messages.length - 1 - index}
                         />
                       )
                     }}
@@ -889,8 +1007,17 @@ export function GroupChatPage() {
           onShowBgPanel={() => { void openSettings() }}
           onExport={handleExport}
           onClearConfirm={() => setShowClearConfirm(true)}
+          onOpenBranchTree={() => {
+            setBranchTreeFocusSessionId(null)
+            setShowBranchTree(true)
+          }}
           dialogueDirectionsEnabled={dialogueDirectionsEnabled}
           onSetDialogueDirections={(enabled) => setDialogueDirections(enabled)}
+          onPresetUpdated={(saved) => setPresets((prev) => (
+            prev.some((p) => p.id === saved.id)
+              ? prev.map((p) => (p.id === saved.id ? saved : p))
+              : [...prev, saved]
+          ))}
         />
       )}
 
@@ -1040,6 +1167,19 @@ export function GroupChatPage() {
           </div>
         )
       })()}
+
+      {/* ============ 群聊剧情分支树弹窗 ============ */}
+      {showBranchTree && currentGroup && (
+        <Suspense fallback={null}>
+          <GroupBranchTreeModal
+            open={showBranchTree}
+            onClose={() => setShowBranchTree(false)}
+            group={currentGroup}
+            initialFocusSessionId={branchTreeFocusSessionId}
+            onCreateNewTimeline={() => void createSession(currentGroup.id)}
+          />
+        </Suspense>
+      )}
 
       {/* ============ 新建群聊：角色选择弹窗 ============ */}
       <NewGroupModal

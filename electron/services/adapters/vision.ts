@@ -64,6 +64,28 @@ export type OpenAIContentPart =
   | { type: 'text'; text: string }
   | { type: 'image_url'; image_url: { url: string } }
 
+/** 剥离仅限内部编排/预览使用的元数据字段，避免泄漏到上游 HTTP 请求体（无内部字段时零分配返回原引用） */
+export function stripInternalMessageFields(m: ImageMessage): Record<string, unknown> {
+  if (!('keepSeparate' in m) && !('isPrefill' in m) && !('debugSource' in m)) {
+    return m
+  }
+  const {
+    keepSeparate: _keepSeparate,
+    isPrefill: _isPrefill,
+    debugSource: _debugSource,
+    ...clean
+  } = m
+  return clean
+}
+
+/** 判定 400 错误是否明确指向端点不支持末尾 Assistant Prefill */
+export function isPrefillRejectionError(status: number, errText: string): boolean {
+  if (status !== 400) return false
+  return /prefill|final\s+assistant|last\s+message.*(?:user|assistant)|assistant\s+message\s+prefill|end\s+with\s+a\s+user|must\s+end\s+with.*user/i.test(
+    errText,
+  )
+}
+
 /**
  * 转换为 OpenAI 兼容消息：
  * 带图片的消息 content 变为 [{type:'text'}, {type:'image_url',...}] 数组，
@@ -71,7 +93,8 @@ export type OpenAIContentPart =
  */
 export function toOpenAIContent(messages: ImageMessage[]): Record<string, unknown>[] {
   return messages.map((m) => {
-    if (!m.images || m.images.length === 0) return m
+    const clean = stripInternalMessageFields(m)
+    if (!m.images || m.images.length === 0) return clean
     const parts: OpenAIContentPart[] = [
       { type: 'text', text: m.content ?? '' },
       ...m.images
@@ -79,7 +102,7 @@ export function toOpenAIContent(messages: ImageMessage[]): Record<string, unknow
         .filter((p): p is ParsedImage => p !== null)
         .map((p) => ({ type: 'image_url' as const, image_url: { url: p.dataUrl } })),
     ]
-    const { images: _images, ...rest } = m
+    const { images: _images, ...rest } = clean
     return { ...rest, content: parts }
   })
 }
@@ -92,7 +115,8 @@ export type ClaudeContentPart =
 /** 转换为 Claude 消息格式（content 数组，base64 image source） */
 export function toClaudeContent(messages: ImageMessage[]): Record<string, unknown>[] {
   return messages.map((m) => {
-    if (!m.images || m.images.length === 0) return m
+    const clean = stripInternalMessageFields(m)
+    if (!m.images || m.images.length === 0) return clean
     const parts: ClaudeContentPart[] = [
       { type: 'text', text: m.content ?? '' },
       ...m.images
@@ -103,7 +127,7 @@ export function toClaudeContent(messages: ImageMessage[]): Record<string, unknow
           source: { type: 'base64' as const, media_type: p.mimeType, data: p.data },
         })),
     ]
-    const { images: _images, ...rest } = m
+    const { images: _images, ...rest } = clean
     return { ...rest, content: parts }
   })
 }
@@ -115,13 +139,14 @@ export function toClaudeContent(messages: ImageMessage[]): Record<string, unknow
  */
 export function toOllamaMessages(messages: ImageMessage[]): Record<string, unknown>[] {
   return messages.map((m) => {
-    if (!m.images || m.images.length === 0) return m
+    const clean = stripInternalMessageFields(m)
+    if (!m.images || m.images.length === 0) return clean
     const base64List = m.images
       .map((u) => parseImageDataUrl(u))
       .filter((p): p is ParsedImage => p !== null)
       .map((p) => p.data)
-    if (base64List.length === 0) return m
-    const { images: _images, ...rest } = m
+    if (base64List.length === 0) return clean
+    const { images: _images, ...rest } = clean
     return { ...rest, images: base64List }
   })
 }

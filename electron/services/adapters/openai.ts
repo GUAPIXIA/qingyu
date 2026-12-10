@@ -4,8 +4,10 @@ import {
   createReasoningRunawayGuard,
   createVendorThinkingStreamFilter,
   deleteGateField,
+  isCacheControlRejectionError,
   isReasoningBudgetExhausted,
   matchRejectedGateField,
+  nonNegativeInt,
   shouldEnableRunawayGuard,
   withInternalAbort,
   REASONING_BUDGET_EXHAUSTED_MESSAGE,
@@ -15,7 +17,7 @@ import { normalizeFinishReason } from '../../../shared/generationObservation'
 import type { AICompletion } from '../../../shared/types'
 import type { GateProbeSignal } from '../../../shared/reasoningGate'
 import { sanitizeApiKey } from '../../utils/pathGuard'
-import { toOpenAIContent, imageErrorHint } from './vision'
+import { toOpenAIContent, imageErrorHint, isPrefillRejectionError } from './vision'
 import { openCodeHeaders } from './opencodeHeaders'
 import { proxyFetch } from '../proxyFetch'
 
@@ -54,14 +56,103 @@ function stripRejectedSamplingFields(
   return removed
 }
 
+/** 统一提取 OpenAI / DeepSeek / OpenRouter / 兼容中转的 usage（含缓存命中与推理 token） */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function extractOpenAIUsage(raw: any): {
+  promptTokens: number
+  completionTokens: number
+  totalTokens: number
+  reasoningTokens?: number
+  cacheReadTokens?: number
+  cacheWriteTokens?: number
+} {
+  const completionTokens = nonNegativeInt(raw?.completion_tokens) ?? 0
+  const reasoningTokens = nonNegativeInt(raw?.completion_tokens_details?.reasoning_tokens)
+  const cacheReadTokens =
+    nonNegativeInt(raw?.prompt_tokens_details?.cached_tokens)
+    ?? nonNegativeInt(raw?.prompt_cache_hit_tokens)
+    ?? nonNegativeInt(raw?.cache_read_input_tokens)
+  const cacheWriteTokens =
+    nonNegativeInt(raw?.prompt_tokens_details?.cache_write_tokens)
+    ?? nonNegativeInt(raw?.cache_creation_input_tokens)
+  const rawPromptTokens = nonNegativeInt(raw?.prompt_tokens) ?? 0
+  // 兼容少数 Anthropic-over-OpenAI 代理未把缓存读写并入 prompt_tokens 的情况
+  const minPromptFromCache = (cacheReadTokens ?? 0) + (cacheWriteTokens ?? 0)
+  const promptTokens = Math.max(rawPromptTokens, minPromptFromCache)
+  const totalTokens = nonNegativeInt(raw?.total_tokens) ?? (promptTokens + completionTokens)
+  return {
+    promptTokens,
+    completionTokens,
+    totalTokens,
+    ...(reasoningTokens !== undefined ? { reasoningTokens } : {}),
+    ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}),
+    ...(cacheWriteTokens !== undefined ? { cacheWriteTokens } : {}),
+  }
+}
+
 export const openaiAdapter: AIAdapter = {
   async chat(params, onChunk, signal, onUsage) {
     const { baseUrl, apiKey, model, temperature, topP, maxTokens,
             frequencyPenalty, presencePenalty, stream } = params
     const url = `${baseUrl.replace(/\/$/, '')}/chat/completions`
 
+    const lastInputMsg = params.messages[params.messages.length - 1]
+    const hasTrailingPrefill = Boolean(lastInputMsg?.role === 'assistant' && lastInputMsg.isPrefill)
+    let prefillDropped = false
+
     // Vision：带图片的消息转换为 content 数组格式（无图片消息保持字符串，兼容非视觉服务）
-    const messages = toOpenAIContent(params.messages)
+    const messages = toOpenAIContent(params.messages) as Array<Record<string, unknown>>
+
+    // OpenRouter 路由 Claude 模型时支持显式 cache_control 断点（400 自动剥离降级）；
+    // OpenAI 原生与 DeepSeek 默认由服务端自动前缀缓存，无需改动消息体。
+    let cacheControlApplied = false
+    const convertedCacheOriginals = new Map<Record<string, unknown>, string>()
+    const isOpenRouterClaude =
+      params.promptCaching === true
+      && (params.provider === 'openrouter' || baseUrl.toLowerCase().includes('openrouter.ai'))
+      && model.toLowerCase().includes('claude')
+    if (isOpenRouterClaude) {
+      const markMessageCache = (msg: Record<string, unknown> | undefined) => {
+        if (!msg) return
+        if (typeof msg.content === 'string' && msg.content.length > 0) {
+          convertedCacheOriginals.set(msg, msg.content)
+          msg.content = [{ type: 'text', text: msg.content, cache_control: { type: 'ephemeral' } }]
+          cacheControlApplied = true
+        } else if (Array.isArray(msg.content) && msg.content.length > 0) {
+          const lastBlock = msg.content[msg.content.length - 1]
+          if (lastBlock && typeof lastBlock === 'object') {
+            ;(lastBlock as Record<string, unknown>).cache_control = { type: 'ephemeral' }
+            cacheControlApplied = true
+          }
+        }
+      }
+      const sysMsg = messages.find((m) => m.role === 'system')
+      markMessageCache(sysMsg)
+      const nonSysMsgs = messages.filter((m) => m.role !== 'system')
+      const nonPrefillCount = hasTrailingPrefill ? nonSysMsgs.length - 1 : nonSysMsgs.length
+      if (nonPrefillCount >= 2) {
+        markMessageCache(nonSysMsgs[nonPrefillCount - 2])
+      }
+    }
+
+    const stripCacheControl = (): boolean => {
+      if (!cacheControlApplied) return false
+      for (const msg of messages) {
+        const original = convertedCacheOriginals.get(msg)
+        if (original !== undefined) {
+          msg.content = original
+        } else if (Array.isArray(msg.content)) {
+          for (const block of msg.content) {
+            if (block && typeof block === 'object' && 'cache_control' in block) {
+              delete (block as Record<string, unknown>).cache_control
+            }
+          }
+        }
+      }
+      convertedCacheOriginals.clear()
+      cacheControlApplied = false
+      return true
+    }
 
     const body: Record<string, unknown> = {
       model,
@@ -143,6 +234,7 @@ export const openaiAdapter: AIAdapter = {
 
     let response = await sendRequest()
     const rejectedGatePaths = new Set<string>()
+    let retriedCache = false
     while (!response.ok) {
       const errText = await response.text()
       // 阶段8（§4.3）字段级降级表：仅当 400 明确指向本轮下发的门控字段时才去参重发一次。
@@ -160,10 +252,31 @@ export const openaiAdapter: AIAdapter = {
         continue
       }
 
+      // 400 明确拒绝 cache_control → 剥离缓存断点无感降级重发一次
+      if (!retriedCache && isCacheControlRejectionError(response.status, errText) && stripCacheControl()) {
+        retriedCache = true
+        response = await sendRequest()
+        continue
+      }
+
       // 采样兼容也采用相同的“服务端明确拒绝后去参”机制：每次至少删除一个仍在
       // 请求体中的字段，因此循环有自然上界，不依赖固定重试次数。
       const removedSamplingFields = stripRejectedSamplingFields(response.status, errText, body)
       if (removedSamplingFields.length > 0) {
+        response = await sendRequest()
+        continue
+      }
+
+      // 400 明确拒绝末尾 Assistant Prefill → 剥离后重发一次（首包前，不重复计费）
+      if (
+        hasTrailingPrefill
+        && !prefillDropped
+        && isPrefillRejectionError(response.status, errText)
+        && messages.length > 1
+        && messages[messages.length - 1]?.role === 'assistant'
+      ) {
+        messages.pop()
+        prefillDropped = true
         response = await sendRequest()
         continue
       }
@@ -179,22 +292,20 @@ export const openaiAdapter: AIAdapter = {
       // reasoning_content / reasoning 是供应商推理，不是角色心理描写。
       // 角色内心独白只能来自最终 content 中由提示词约定生成的 <thought> 块。
       const fullContent = stripVendorThinking(content)
-      // 解析 usage（即使正文为空也记录，保留 token 消耗统计）
-      if (onUsage && data.usage) {
-        onUsage({
-          promptTokens: data.usage.prompt_tokens ?? 0,
-          completionTokens: data.usage.completion_tokens ?? 0,
-          totalTokens: data.usage.total_tokens ?? 0,
-          reasoningTokens: data.usage.completion_tokens_details?.reasoning_tokens,
-        })
+      // 解析 usage（即使正文为空也记录，保留 token 与缓存命中统计）
+      const extractedUsage = data.usage ? extractOpenAIUsage(data.usage) : undefined
+      if (onUsage && extractedUsage) {
+        onUsage(extractedUsage)
       }
       // 阶段3契约：length 是完成状态，随 AICompletion 返回，不再抛错
       const finishReason = normalizeFinishReason(choice?.finish_reason)
-      const usage = data.usage
+      const usage = extractedUsage
         ? {
-            promptTokens: data.usage.prompt_tokens ?? 0,
-            completionTokens: data.usage.completion_tokens ?? 0,
-            reasoningTokens: data.usage.completion_tokens_details?.reasoning_tokens,
+            promptTokens: extractedUsage.promptTokens,
+            completionTokens: extractedUsage.completionTokens,
+            ...(extractedUsage.reasoningTokens !== undefined ? { reasoningTokens: extractedUsage.reasoningTokens } : {}),
+            ...(extractedUsage.cacheReadTokens !== undefined ? { cacheReadTokens: extractedUsage.cacheReadTokens } : {}),
+            ...(extractedUsage.cacheWriteTokens !== undefined ? { cacheWriteTokens: extractedUsage.cacheWriteTokens } : {}),
           }
         : undefined
       // 阶段8（§4.3/§4.6）：off 档仍返回推理内容 → 该端点静默忽略了 disable
@@ -213,6 +324,7 @@ export const openaiAdapter: AIAdapter = {
           finishReason: 'tool_calls',
           usage,
           ...(gateSignal ? { gateProbe: gateSignal } : {}),
+          ...(prefillDropped ? { prefillDropped: true } : {}),
         }
       }
       if (!fullContent.trim()) {
@@ -232,7 +344,13 @@ export const openaiAdapter: AIAdapter = {
         ), gateSignal)
       }
       onChunk(fullContent)
-      return { text: fullContent, finishReason, usage, ...(gateSignal ? { gateProbe: gateSignal } : {}) }
+      return {
+        text: fullContent,
+        finishReason,
+        usage,
+        ...(gateSignal ? { gateProbe: gateSignal } : {}),
+        ...(prefillDropped ? { prefillDropped: true } : {}),
+      }
     }
 
     // 阶段8（§4.4，2026-09-13 G1 取证后修订）：推理越线提前中止的观测线 =
@@ -278,14 +396,16 @@ export const openaiAdapter: AIAdapter = {
         }
         // 解析 usage（最后 chunk）
         if (parsed.usage) {
-          const usage = {
-            promptTokens: parsed.usage.prompt_tokens ?? 0,
-            completionTokens: parsed.usage.completion_tokens ?? 0,
-            reasoningTokens: parsed.usage.completion_tokens_details?.reasoning_tokens as number | undefined,
+          const extracted = extractOpenAIUsage(parsed.usage)
+          onUsage?.(extracted)
+          streamUsage = {
+            promptTokens: extracted.promptTokens,
+            completionTokens: extracted.completionTokens,
+            ...(extracted.reasoningTokens !== undefined ? { reasoningTokens: extracted.reasoningTokens } : {}),
+            ...(extracted.cacheReadTokens !== undefined ? { cacheReadTokens: extracted.cacheReadTokens } : {}),
+            ...(extracted.cacheWriteTokens !== undefined ? { cacheWriteTokens: extracted.cacheWriteTokens } : {}),
           }
-          onUsage?.({ ...usage, totalTokens: parsed.usage.total_tokens ?? 0 })
-          streamUsage = usage
-          if (usage.reasoningTokens !== undefined && gateSignal) gateSignal.reportsReasoningUsage = true
+          if (extracted.reasoningTokens !== undefined && gateSignal) gateSignal.reportsReasoningUsage = true
         }
         const choice = parsed.choices?.[0]
         if (choice?.finish_reason) finishReason = choice.finish_reason
@@ -432,13 +552,20 @@ export const openaiAdapter: AIAdapter = {
     if (streamedToolCalls.size > 0) {
       const toolCallsArray = Array.from(streamedToolCalls.values())
       text = sanitizedText + '[TOOL_CALL:' + JSON.stringify(toolCallsArray) + ']'
-      return { text, finishReason: 'tool_calls', usage: streamUsage, ...(gateSignal ? { gateProbe: gateSignal } : {}) }
+      return {
+        text,
+        finishReason: 'tool_calls',
+        usage: streamUsage,
+        ...(gateSignal ? { gateProbe: gateSignal } : {}),
+        ...(prefillDropped ? { prefillDropped: true } : {}),
+      }
     }
     return {
       text: sanitizedText,
       finishReason: normalizedReason,
       usage: streamUsage,
       ...(gateSignal ? { gateProbe: gateSignal } : {}),
+      ...(prefillDropped ? { prefillDropped: true } : {}),
     }
   },
 

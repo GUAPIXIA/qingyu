@@ -508,7 +508,7 @@ describe('MessageBubble', () => {
       })
     })
 
-    it('新建分支沿用原会话名称，不再截取消息正文', async () => {
+    it('新建分支走原子 forkSession，不再截取消息正文作为标题', async () => {
       const msg = createMessage({ content: '这段消息正文不应该成为分支名称' })
       useChatStore.setState({
         messages: [msg],
@@ -522,8 +522,9 @@ describe('MessageBubble', () => {
       fireEvent.click(getByTitle('从此处分支'))
 
       await waitFor(() => {
-        expect(window.api.chat.createSession).toHaveBeenCalledWith('char-1', '雨夜重逢 · 分支')
+        expect(window.api.chat.forkSession).toHaveBeenCalledWith('char-1', 's1', 'msg-1', undefined)
       })
+      expect(window.api.chat.createSession).not.toHaveBeenCalled()
     })
 
     it('流式时隐藏操作栏', () => {

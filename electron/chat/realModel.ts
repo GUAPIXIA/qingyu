@@ -23,6 +23,7 @@ export class RealModelPort implements ModelPort {
       frequencyPenalty: 0,
       presencePenalty: 0,
       stream: true,
+      promptCaching: request.promptCaching ?? true,
     }
     // 委托给现有 AI 服务（内部已处理 provider 适配、重试、用量；阶段3返回 AICompletion）
     let text = ''
@@ -48,6 +49,17 @@ export class RealModelPort implements ModelPort {
       if (signal.aborted || text || failure.errorKind !== 'empty_output') throw error
       completion = await run()
     }
-    return { text: completion.text || text, finishReason: completion.finishReason }
+    return {
+      text: completion.text || text,
+      finishReason: completion.finishReason,
+      ...(completion.usage
+        ? {
+            usage: {
+              ...completion.usage,
+              totalTokens: completion.usage.promptTokens + completion.usage.completionTokens,
+            },
+          }
+        : {}),
+    }
   }
 }

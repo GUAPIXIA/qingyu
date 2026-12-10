@@ -7,6 +7,7 @@
  */
 import { nanoid } from 'nanoid'
 import type { Message } from '../../../shared/types'
+import { filterRegexRulesForCharacter } from '../../../shared/chat-core/regex'
 import { resolveMessageSpeakerKind } from '../../../shared/messageIdentity'
 import { resolveNarrativeMode } from '../../../shared/narrativeMode'
 import { resolveDialogueDirectionsEnabled } from '../../../shared/dialogueDirections'
@@ -219,7 +220,7 @@ export function createChatGenerationActions(set: ChatStoreSet, get: ChatStoreGet
       // 加载正则规则并对输入应用
       let processedContent = content
       try {
-        const regexRules = await window.api.regex.list()
+        const regexRules = filterRegexRulesForCharacter(await window.api.regex.list(), character.id)
         if (regexRules.length > 0) {
           processedContent = get().applyRegex(content, 'input', regexRules)
         }

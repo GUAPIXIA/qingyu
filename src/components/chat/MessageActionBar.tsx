@@ -298,28 +298,14 @@ export const MessageActionBar = React.memo(function MessageActionBar({
   const handleBranch = async () => {
     if (!character) return
     try {
-      const { messages, sessions: sourceSessions, currentSessionId } = useChatStore.getState()
-      const sourceSession = sourceSessions.find((session) => session.id === currentSessionId)
-      const branchTitle = sourceSession ? `${sourceSession.title} · 分支` : '对话分支'
-      // 分支名继承原会话标题，避免将消息正文暴露在会话列表中
-      const branchSession = await window.api.chat.createSession(character.id, branchTitle)
-      if (!branchSession) return
-      const branchIdx = messages.findIndex((m) => m.id === message.id)
-      if (branchIdx < 0) return
-      const branchMsgs = messages.slice(0, branchIdx + 1)
-      for (const msg of branchMsgs) {
-        const branchMsg = { ...msg, id: `${msg.id}_b`, sessionId: branchSession.id, characterId: character.id }
-        await window.api.chat.saveMessage(branchMsg)
-      }
-      // 刷新会话列表
-      const sessions = await window.api.chat.listSessions(character.id)
-      useChatStore.setState({ sessions, currentSessionId: branchSession.id })
-      // 切换到新分支
-      const branchMessages = await window.api.chat.listMessages(character.id, branchSession.id)
-      useChatStore.setState({ messages: branchMessages })
+      const { currentSessionId, forkSession } = useChatStore.getState()
+      if (!currentSessionId) return
+      await forkSession(character, currentSessionId, message.id)
     } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err)
       // 审查报告 P1：IPC 失败时提示用户，避免未处理拒绝与状态脱节
-      useChatStore.setState({ error: `创建分支失败: ${err instanceof Error ? err.message : String(err)}` })
+      useChatStore.setState({ error: `创建分支失败: ${reason}` })
+      pushToast({ variant: 'error', title: '创建分支失败', description: reason, durationMs: 4500 })
     }
   }
 

@@ -11,6 +11,7 @@
  */
 
 import { stripMarkdownNoise } from '../../shared/chat-core/lorebook'
+import { stripWidgetBlocksForTts } from '../../shared/chat-core/widgetExtractor'
 
 /** data: URI（含可选参数，如 data:image/png;base64,...） */
 const DATA_URI = /data:[a-z0-9.+-]+\/[a-z0-9.+-]+(?:;[a-z0-9=+-]+)*;base64,[A-Za-z0-9+/=\s]+/gi
@@ -18,11 +19,12 @@ const DATA_URI = /data:[a-z0-9.+-]+\/[a-z0-9.+-]+(?:;[a-z0-9=+-]+)*;base64,[A-Za
 /** 裸 URL（排除中文标点与成对括号，避免吞掉后续正文） */
 const BARE_URL = /https?:\/\/[^\s<>()"'，。！？；：、,]+/gi
 
-/** 清洗为可朗读文本：剔除图片/音频/代码/链接等非朗读内容，压缩空白。 */
+/** 清洗为可朗读文本：剔除状态面板、前端卡片、图片/音频/代码/链接等非朗读内容，压缩空白。 */
 export function sanitizeTtsText(text: string): string {
   if (!text) return ''
+  const withoutWidgets = stripWidgetBlocksForTts(text)
   const stripped = stripMarkdownNoise(
-    text
+    withoutWidgets
       .replace(DATA_URI, ' ')
       .replace(BARE_URL, ' '),
   )

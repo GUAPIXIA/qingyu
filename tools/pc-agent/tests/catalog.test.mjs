@@ -62,7 +62,7 @@ describe('契约解析', () => {
   it('解析出全部命名空间与成员，且无未解析接口', () => {
     const summary = contractSummary(contract)
     expect(summary.namespaces).toBe(25)
-    expect(summary.members).toBe(233)
+    expect(summary.members).toBe(236)
     expect(summary.unresolved).toEqual([])
     expect(summary.contractHash).toMatch(/^[0-9a-f]{16}$/)
   })
@@ -133,7 +133,7 @@ describe('豁免清单', () => {
     }
   })
 
-  it('豁免用于事件订阅与凭据接口，不用来掩盖可调用动作', () => {
+  it('豁免用于事件订阅、凭据读接口与渲染层原生 DOM 同步桥，不用来掩盖可调用动作', () => {
     const byPath = new Map(
       contract.namespaces.flatMap((ns) => ns.members.map((member) => [member.apiPath, member])),
     )
@@ -141,7 +141,8 @@ describe('豁免清单', () => {
       const member = byPath.get(entry.apiPath)
       const isEvent = /^on[A-Z]/.test(member.name) && /=>\s*void$/.test(member.signature)
       const isCredential = /Credential$/.test(member.name)
-      expect(isEvent || isCredential).toBe(true)
+      const isSyncDomBridge = !/^Promise</.test(member.returns) && /\bFile\b/.test(member.signature)
+      expect(isEvent || isCredential || isSyncDomBridge).toBe(true)
     }
   })
 

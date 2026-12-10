@@ -31,6 +31,24 @@ function readRules(): RegexRule[] {
 
 export { readRules }
 
+/** 删除指定角色绑定的全部专属正则规则（角色删除时联动清理，防止残留孤儿规则） */
+export async function deleteRulesByCharacterId(characterId: string): Promise<number> {
+  if (!characterId) return 0
+  let removed = 0
+  await withFileLock(getRulesPath(), () => {
+    const rules = readRules()
+    const remaining = rules.filter((r) => r.characterId !== characterId)
+    removed = rules.length - remaining.length
+    if (removed > 0) {
+      writeRules(remaining)
+    }
+  })
+  if (removed > 0) {
+    log.info('已联动清理角色专属正则', { characterId, removed })
+  }
+  return removed
+}
+
 /** 规则实体的规范 payload：与 S2-05 扫描器一致（全部业务字段，不含 id） */
 export function ruleEntityPayload(rule: RegexRule): Record<string, unknown> {
   const payload: Record<string, unknown> = { ...rule }

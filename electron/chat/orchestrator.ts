@@ -433,15 +433,26 @@ export class ChatOrchestrator {
       // 不能承担记账。Array.from 按 Unicode 字符计数，与页面现有 countChars 口径一致。
       const inputChars = command.type === 'send' ? Array.from(command.content).length : 0
       const outputChars = Array.from(finalText).length
+      const taskUsage = modelResult?.usage ?? getTaskSnapshot(taskId)?.usage
       try {
         await this.deps.usageRecorder?.record({
           timestamp: Date.now(),
           characterId,
           sessionId,
           model: ctx.model.model,
+          provider: ctx.model.provider as import('../../shared/types').ProviderType,
           inputChars,
           outputChars,
           totalChars: inputChars + outputChars,
+          ...(taskUsage
+            ? {
+                promptTokens: taskUsage.promptTokens,
+                completionTokens: taskUsage.completionTokens,
+                ...(taskUsage.cacheReadTokens !== undefined ? { cacheReadTokens: taskUsage.cacheReadTokens } : {}),
+                ...(taskUsage.cacheWriteTokens !== undefined ? { cacheWriteTokens: taskUsage.cacheWriteTokens } : {}),
+                ...(taskUsage.reasoningTokens !== undefined ? { reasoningTokens: taskUsage.reasoningTokens } : {}),
+              }
+            : {}),
         })
       } catch {
         // 统计是辅助数据，失败不得反转已经落盘的主对话终态。

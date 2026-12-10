@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Bot, BookOpen, Globe2, MessagesSquare, Settings, User, UserRound } from 'lucide-react'
+import { Bot, BookOpen, Globe2, MessagesSquare, Settings, Sparkles, User, UserRound } from 'lucide-react'
 import type { Character, Preset } from '../../../shared/types'
 import { getNarrativeModeLabel } from '../../../shared/narrativeMode'
 import { useChatStore } from '../../store/useChatStore'
@@ -20,6 +20,7 @@ export function ContextViewer({ open, onClose, character, preset }: ContextViewe
   const liveLorebookDiagnostics = useChatStore((state) => state.lastLorebookDiagnostics)
   const liveDiagnosticsSessionId = useChatStore((state) => state.lastLorebookDiagnosticsSessionId)
   const currentSessionId = useChatStore((state) => state.currentSessionId)
+  const activePresetId = useChatStore((state) => state.activePresetId)
   const [tab, setTab] = useState<'messages' | 'lorebook'>('messages')
   const [report, setReport] = useState<ReturnType<typeof buildContextReport> | null>(null)
   const [contextError, setContextError] = useState<string | null>(null)
@@ -29,12 +30,17 @@ export function ContextViewer({ open, onClose, character, preset }: ContextViewe
     if (!open) return
     void (async () => {
       try {
+        let effectivePreset = preset
+        if (!effectivePreset && activePresetId && window.api?.preset?.list) {
+          const list = await window.api.preset.list().catch(() => [])
+          effectivePreset = list.find((p) => p.id === activePresetId) ?? null
+        }
         const spatial = currentSessionId ? await window.api.spatial.readContext(character.id, currentSessionId) : null
-        if (active) setReport(buildContextReport(character, preset, { spatialContext: spatial ?? undefined }))
+        if (active) setReport(buildContextReport(character, effectivePreset, { spatialContext: spatial ?? undefined }))
       } catch (cause) { if (active) setContextError(cause instanceof Error ? cause.message : String(cause)) }
     })()
     return () => { active = false }
-  }, [open, character, preset, buildContextReport, currentSessionId])
+  }, [open, character, preset, activePresetId, buildContextReport, currentSessionId])
   const context = useMemo(() => report?.messages ?? [], [report])
 
   useEffect(() => {
@@ -111,8 +117,19 @@ export function ContextViewer({ open, onClose, character, preset }: ContextViewe
                 return (
                   <div key={index} className="overflow-hidden rounded-lg border border-tavern-border-soft">
                     <div className={cn('flex items-center gap-2 px-3 py-1.5 text-xs font-medium', config.bg, config.color)}>
-                      <Icon className="h-3.5 w-3.5" />
+                      <Icon className="h-3.5 w-3.5 shrink-0" />
                       {config.label}
+                      {message.debugSource?.label && (
+                        <span className="px-1.5 py-0.5 rounded bg-tavern-bg-card/80 text-tavern-text-soft text-[11px] font-normal">
+                          {message.debugSource.label}
+                        </span>
+                      )}
+                      {message.isPrefill && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-500 text-[11px] font-normal">
+                          <Sparkles className="w-3 h-3" />
+                          回复预填
+                        </span>
+                      )}
                       <span className="ml-auto text-tavern-text-muted">{formatCharCount(countChars(message.content).total)} 字符</span>
                     </div>
                     <div className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words px-3 py-2 text-sm text-tavern-text-soft">{message.content}</div>

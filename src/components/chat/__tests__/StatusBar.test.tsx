@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render } from '@testing-library/react'
+import { render, fireEvent } from '@testing-library/react'
 import { StatusBar } from '../StatusBar'
 import { useChatStore } from '../../../store/useChatStore'
 import { useCharacterStore } from '../../../store/useCharacterStore'
@@ -50,5 +50,28 @@ describe('StatusBar（对话页状态条）', () => {
     useChatStore.setState({ activeLorebookIds: ['lb-1'] })
     const { container } = render(<StatusBar messages={[makeMessage()]} />)
     expect(container.firstChild).toBeNull()
+  })
+
+  it('支持结构化 ```status 块、显示跨轮变化 delta 并可展开完整 NativeStatusCard', () => {
+    const msgs = [
+      makeMessage({
+        id: 'm1',
+        content: '开场。\n```status\ntitle: 角色状态\n好感度: 60/100\n```',
+      }),
+      makeMessage({
+        id: 'm2',
+        content: '后续。\n```status\ntitle: 苏晚状态\n好感度: 72/100\n物品: 旧钥匙, 信封\n```',
+      }),
+    ]
+    const { getByText, queryByText, getByRole } = render(<StatusBar messages={msgs} />)
+
+    expect(getByText('好感度:')).toBeTruthy()
+    expect(getByText('72/100')).toBeTruthy()
+    expect(getByText('+12')).toBeTruthy()
+    expect(queryByText('苏晚状态')).toBeNull()
+
+    fireEvent.click(getByRole('button', { name: /详情/ }))
+    expect(getByText('苏晚状态')).toBeTruthy()
+    expect(getByText('旧钥匙')).toBeTruthy()
   })
 })

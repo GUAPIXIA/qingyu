@@ -16,6 +16,8 @@ import type {
   NarrativeMode,
   MessageGenerationKind,
   ResponsePolicy,
+  BranchColor,
+  SessionCheckpoint,
 } from '../../../shared/types'
 import type { BudgetLoreItem, LorebookDiagnostics } from '../../../shared/chat-core/lorebook'
 import type { BuildResult } from '../../../shared/chat-core/contextBuilder'
@@ -56,12 +58,42 @@ export interface ChatState {
   showTranslationIds: Set<string>
   /** 当前处于编辑态的消息 ID（提升到 store，避免 Virtuoso 重挂载丢失本地编辑状态） */
   editingMessageId: string | null
+  /** 待定位滚动的消息 ID（由分支树点击存档点/分叉点触发，ChatPage 消费后清零） */
+  pendingScrollMessageId: string | null
+  /** 刚跳转定位的高亮消息 ID（柔和闪烁提示 2 秒后清零） */
+  highlightedMessageId: string | null
   loadSessions: (characterId: string) => Promise<void>
   createSession: (characterId: string, title?: string) => Promise<ChatSession | null>
+  /** 从指定消息原子分叉新会话并自动切换 */
+  forkSession: (
+    character: Character,
+    sourceSessionId: string,
+    branchMessageId: string,
+    opts?: {
+      title?: string
+      branchNote?: string
+      branchColor?: BranchColor
+      memoryPolicy?: 'auto' | 'inherit' | 'clear'
+    },
+  ) => Promise<ChatSession | null>
   switchSession: (sessionId: string, character: Character) => Promise<void>
+  /** 切换会话并定位滚动到指定消息（用于分支树存档点/分叉点直达） */
+  jumpToMessage: (character: Character, sessionId: string, messageId: string) => Promise<void>
+  clearPendingScroll: () => void
+  setHighlightedMessage: (messageId: string | null) => void
+  /** 保存或更新当前会话某条消息的剧情存档点 */
+  saveCheckpoint: (characterId: string, sessionId: string, messageId: string, label: string) => Promise<SessionCheckpoint | null>
+  /** 删除剧情存档点 */
+  removeCheckpoint: (characterId: string, sessionId: string, messageIdOrCheckpointId: string) => Promise<void>
+  /** 更新分支展示元信息（标题 / 备注 / 色标） */
+  updateBranchMeta: (
+    characterId: string,
+    sessionId: string,
+    patch: { title?: string; branchNote?: string; branchColor?: BranchColor | null },
+  ) => Promise<void>
   deleteCurrentSession: (characterId: string) => Promise<void>
-  /** 删除指定会话（修复：原本绕过 store 直接 IPC） */
-  deleteSession: (characterId: string, sessionId: string) => Promise<void>
+  /** 删除指定会话（支持 K4 安全重挂或显式级联删除子分支） */
+  deleteSession: (characterId: string, sessionId: string, opts?: { cascadeChildren?: boolean }) => Promise<void>
   renameSession: (characterId: string, sessionId: string, title: string) => Promise<void>
   toggleMemory: (characterId: string, sessionId: string, enabled: boolean) => Promise<void>
   setMemoryMode: (characterId: string, sessionId: string, mode: 'manual' | 'auto', interval?: number) => Promise<void>

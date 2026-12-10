@@ -4,7 +4,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import { registerCharacterIPC } from './ipc/character'
 import { registerChatIPC } from './ipc/chat'
 import { registerChatTaskIPC } from './ipc/chatTasks'
-import { registerSettingsIPC } from './ipc/settings'
+import { registerSettingsIPC, readSettingsFromDisk } from './ipc/settings'
 import { registerLorebookIPC } from './ipc/lorebook'
 import { registerEmbeddingIPC } from './ipc/embedding'
 import { registerLocalModelIPC } from './ipc/localModels'
@@ -29,12 +29,16 @@ import { schedulePce01GuiBench } from './pce01GuiBench'
 import { IPC_EVENTS } from '../shared/ipc-channels'
 import { mcpManager } from './mcp/manager'
 import { ensureDataDir, DIRS } from './services/storage'
+import { registerWidgetSandboxProtocol } from './services/widgetSandboxProtocol'
+import { WIDGET_PROTOCOL_SCHEME } from '../shared/chat-core/widgetSandboxHtml'
 import { initLogger, createLogger, getRecentLogs } from './services/logger'
 import { sanitizeApiKey } from './utils/pathGuard'
 
-// 注册 tavern:// 自定义协议为标准协议（必须在 app.ready 之前）
+// 注册自定义协议为标准协议（必须在 app.ready 之前）
+// qingyu-widget:// 仅启用 standard 以便 iframe URL 解析，绝不授予 bypassCSP / supportFetchAPI / allowServiceWorkers
 protocol.registerSchemesAsPrivileged([
   { scheme: 'tavern', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+  { scheme: WIDGET_PROTOCOL_SCHEME, privileges: { standard: true } },
 ])
 
 const isDev = !app.isPackaged
@@ -136,11 +140,17 @@ app.whenReady().then(async () => {
       "img-src 'self' data: blob: tavern: https: http:",
       "font-src 'self' data: file:",
       "connect-src 'self' https: wss:",  // P0-5: 去掉 http:/ws: 防止 XSS 绕过后外发数据到内网/攻击者服务器
+      `frame-src 'self' file: ${WIDGET_PROTOCOL_SCHEME}:`,
       "object-src 'none'",
       "base-uri 'none'",
       "form-action 'none'",
     ].join('; ')
     session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+      // qingyu-widget:// 由专用协议处理器自带更严格的隔离 CSP，避免被主窗口 CSP 覆盖
+      if (details.url.startsWith(`${WIDGET_PROTOCOL_SCHEME}://`)) {
+        callback({ responseHeaders: details.responseHeaders })
+        return
+      }
       const isSpatialFrame = /\/spatial-board\/index\.html(?:[?#]|$)/.test(details.url)
       callback({
         responseHeaders: {
@@ -204,6 +214,11 @@ app.whenReady().then(async () => {
     }
     return new Response('Not found', { status: 404 })
   })
+
+  // 注册 qingyu-widget:// 前端美化卡安全沙箱协议（纯内存响应、零磁盘访问、独立强 CSP）
+  registerWidgetSandboxProtocol(
+    () => readSettingsFromDisk().frontendCards?.allowRemoteImages === true,
+  )
 
   initLogger(app.getPath('userData'))
 

@@ -25,6 +25,8 @@ const createGroupChatStoreState: StateCreator<GroupChatState> = (set, get) => ({
   error: null,
   summarizingMemoryKey: null,
   memorySummaryError: null,
+  pendingScrollMessageId: null,
+  highlightedMessageId: null,
   _semanticLoreHits: [],
   _semanticLoreAvailable: undefined,
   _semanticFactsHits: [],

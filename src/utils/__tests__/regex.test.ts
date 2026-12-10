@@ -1,6 +1,15 @@
 import { describe, it, expect } from 'vitest'
 import {
   safeRegExp,
+  parseStRegexLiteral,
+  convertStRegexScript,
+  filterRegexRulesForCharacter,
+  filterSaveTimeRegexRules,
+  filterContextRegexRules,
+  resolveDisplayRegexRules,
+  applyDisplayRegexRules,
+  resolvePromptRegexRules,
+  applyPromptRegexRules,
   ruleMatchesScope,
   ruleMatchesStage,
   ruleTriggers,
@@ -206,5 +215,212 @@ describe('collectStopStrings', () => {
   it('markdown 阶段规则不参与流式停止', () => {
     const rules = [makeRule({ id: 'a', scope: 'output', stage: 'markdown', stopStrings: ['x'] })]
     expect(collectStopStrings(rules)).toEqual([])
+  })
+})
+
+describe('ST 角色级展示层正则适配（parseStRegexLiteral / convertStRegexScript / applyDisplayRegexRules）', () => {
+  it('parseStRegexLiteral 正确解包 /pattern/flags 并保留裸正则', () => {
+    expect(parseStRegexLiteral('/<tag>([\\s\\S]*?)<\\/tag>/gsi')).toEqual({
+      pattern: '<tag>([\\s\\S]*?)<\\/tag>',
+      flags: 'gsi',
+    })
+    expect(parseStRegexLiteral('plain_pattern', 'gi')).toEqual({
+      pattern: 'plain_pattern',
+      flags: 'gi',
+    })
+  })
+
+  it('convertStRegexScript 支持数字 placement 与 characterId 绑定', () => {
+    const rule = convertStRegexScript(
+      {
+        scriptName: '悬赏榜',
+        findRegex: '/<board>([\\s\\S]*?)<\\/board>/gs',
+        replaceString: '```html\n<div>$1</div>\n```',
+        placement: [2],
+        markdownOnly: true,
+        minDepth: 0,
+        maxDepth: 3,
+      },
+      { characterId: 'char-a' },
+    )
+    expect(rule).toMatchObject({
+      name: '悬赏榜',
+      pattern: '<board>([\\s\\S]*?)<\\/board>',
+      flags: 'gs',
+      scope: 'output',
+      stage: 'markdown',
+      characterId: 'char-a',
+      minDepth: 0,
+      maxDepth: 3,
+    })
+  })
+
+  it('filterSaveTimeRegexRules 隔离角色规则并排除展示层 markdown 阶段', () => {
+    const rules: RegexRule[] = [
+      makeRule({ id: 'g-text', stage: 'text', characterId: undefined }),
+      makeRule({ id: 'g-md', stage: 'markdown', characterId: undefined }),
+      makeRule({ id: 'c1-text', stage: 'text', characterId: 'c1' }),
+      makeRule({ id: 'c1-md', stage: 'markdown', characterId: 'c1' }),
+      makeRule({ id: 'c2-text', stage: 'text', characterId: 'c2' }),
+    ]
+    expect(filterRegexRulesForCharacter(rules, 'c1').map((r) => r.id)).toEqual([
+      'g-text',
+      'g-md',
+      'c1-text',
+      'c1-md',
+    ])
+    expect(filterSaveTimeRegexRules(rules, 'c1').map((r) => r.id)).toEqual(['g-text', 'c1-text'])
+  })
+
+  it('resolveDisplayRegexRules 合并持久化规则与 extensions.regex_scripts，且尊重用户禁用态', () => {
+    const character = {
+      id: 'c1',
+      name: '江湖录',
+      extensions: {
+        regex_scripts: [
+          { scriptName: '开场白', findRegex: '【开场】', replaceString: '<div>A</div>', placement: [2], markdownOnly: true },
+          { scriptName: '面板B', findRegex: '<b/>', replaceString: '<div>B</div>', placement: [2], markdownOnly: true },
+        ],
+      },
+    }
+    const persisted: RegexRule[] = [
+      makeRule({ id: 'global-md', scope: 'output', stage: 'markdown', pattern: 'foo', replacement: 'bar' }),
+      makeRule({ id: 'disabled-open', characterId: 'c1', enabled: false, scope: 'output', stage: 'markdown', pattern: '【开场】', flags: 'gi', replacement: '<div>A</div>' }),
+    ]
+    const resolved = resolveDisplayRegexRules(persisted, character)
+    expect(resolved.map((r) => r.pattern)).toEqual(['foo', '<b/>'])
+  })
+
+  it('applyDisplayRegexRules 支持深度范围、trimStrings、{{match}} 与长模式（>500 字符）', () => {
+    const longPattern = `${'(?:a)'.repeat(200)}(hello)`
+    const rules: RegexRule[] = [
+      makeRule({
+        id: 'depth-only',
+        scope: 'output',
+        stage: 'markdown',
+        pattern: 'OLD',
+        replacement: 'NEW',
+        minDepth: 0,
+        maxDepth: 1,
+      }),
+      makeRule({
+        id: 'trim-and-match',
+        scope: 'output',
+        stage: 'markdown',
+        pattern: '\\[X:([^\\]]+)\\]',
+        replacement: '<b>{{match}}|$1</b>',
+        trimStrings: ['!'],
+      }),
+      makeRule({
+        id: 'long-pat',
+        scope: 'output',
+        stage: 'markdown',
+        pattern: longPattern,
+        replacement: 'MATCHED:$1',
+      }),
+    ]
+    expect(applyDisplayRegexRules('OLD', rules, { depth: 0 })).toBe('NEW')
+    expect(applyDisplayRegexRules('OLD', rules, { depth: 3 })).toBe('OLD')
+    expect(applyDisplayRegexRules('[X:!hi!]', rules, { depth: 0 })).toBe('<b>[X:hi]|hi</b>')
+    expect(applyDisplayRegexRules(`${'a'.repeat(200)}hello`, rules, { depth: 0 })).toBe('MATCHED:hello')
+  })
+})
+
+describe('promptOnly 双轨发送前正则与深度窗口（convertStRegexScript / resolvePromptRegexRules / applyPromptRegexRules）', () => {
+  it('convertStRegexScript 将 promptOnly 映射为 stage=prompt 并保留 depth 与 placement', () => {
+    const rule = convertStRegexScript(
+      {
+        scriptName: '清理旧状态栏',
+        findRegex: '/<status>[\\s\\S]*?<\\/status>/gs',
+        replaceString: '',
+        placement: [2],
+        promptOnly: true,
+        minDepth: 2,
+        maxDepth: 20,
+      },
+      { characterId: 'char-1' },
+    )
+    expect(rule).toMatchObject({
+      name: '清理旧状态栏',
+      pattern: '<status>[\\s\\S]*?<\\/status>',
+      flags: 'gs',
+      replacement: '',
+      scope: 'output',
+      stage: 'prompt',
+      characterId: 'char-1',
+      minDepth: 2,
+      maxDepth: 20,
+    })
+  })
+
+  it('filterSaveTimeRegexRules 排除 prompt 阶段，filterContextRegexRules 保留 text + prompt 并排除 markdown', () => {
+    const rules: RegexRule[] = [
+      makeRule({ id: 'g-text', stage: 'text' }),
+      makeRule({ id: 'g-md', stage: 'markdown' }),
+      makeRule({ id: 'g-prompt', stage: 'prompt' }),
+      makeRule({ id: 'c1-prompt', stage: 'prompt', characterId: 'c1' }),
+      makeRule({ id: 'c2-prompt', stage: 'prompt', characterId: 'c2' }),
+    ]
+    expect(filterSaveTimeRegexRules(rules, 'c1').map((r) => r.id)).toEqual(['g-text'])
+    expect(filterContextRegexRules(rules, 'c1').map((r) => r.id)).toEqual(['g-text', 'g-prompt', 'c1-prompt'])
+    expect(collectStopStrings([
+      makeRule({ id: 'p-stop', scope: 'output', stage: 'prompt', stopStrings: ['STOP'] }),
+    ])).toEqual([])
+  })
+
+  it('resolvePromptRegexRules 合并全局 + 角色持久化 + 未落盘 extensions.regex_scripts，并尊重禁用态', () => {
+    const character = {
+      id: 'c1',
+      name: '测试角色',
+      extensions: {
+        regex_scripts: [
+          { scriptName: '已禁用规则', findRegex: '<old/>', replaceString: '', placement: [2], promptOnly: true },
+          { scriptName: '未落盘规则', findRegex: '<extra/>', replaceString: '', placement: [2], promptOnly: true, minDepth: 1 },
+          { scriptName: '展示规则', findRegex: '<ui/>', replaceString: '<div></div>', placement: [2], markdownOnly: true },
+        ],
+      },
+    }
+    const persisted: RegexRule[] = [
+      makeRule({ id: 'g-prompt', scope: 'output', stage: 'prompt', pattern: '<global/>', replacement: '' }),
+      makeRule({ id: 'c1-disabled', characterId: 'c1', enabled: false, scope: 'output', stage: 'prompt', pattern: '<old/>', flags: 'gi', replacement: '' }),
+    ]
+    const resolved = resolvePromptRegexRules(persisted, character)
+    expect(resolved.map((r) => r.pattern)).toEqual(['<global/>', '<extra/>'])
+    expect(resolved[1].minDepth).toBe(1)
+  })
+
+  it('applyPromptRegexRules 按 scope、深度窗口（minDepth/maxDepth）、trimStrings 与 {{match}} 精确过滤', () => {
+    const rules: RegexRule[] = [
+      makeRule({
+        id: 'strip-old-status',
+        scope: 'output',
+        stage: 'prompt',
+        pattern: '<status>[\\s\\S]*?<\\/status>',
+        replacement: '',
+        flags: 'g',
+        minDepth: 2,
+      }),
+      makeRule({
+        id: 'rewrite-recent-input',
+        scope: 'input',
+        stage: 'prompt',
+        pattern: '\\[OOC:([^\\]]+)\\]',
+        replacement: '({{match}}->$1)',
+        flags: 'g',
+        trimStrings: ['*'],
+        minDepth: 0,
+        maxDepth: 1,
+      }),
+    ]
+    // depth 0 / 1 的 assistant 消息保留 <status>
+    expect(applyPromptRegexRules('正文<status>HP:100</status>', rules, 'output', { depth: 0 })).toBe('正文<status>HP:100</status>')
+    expect(applyPromptRegexRules('正文<status>HP:100</status>', rules, 'output', { depth: 1 })).toBe('正文<status>HP:100</status>')
+    // depth >= 2 的 assistant 消息剥离 <status>
+    expect(applyPromptRegexRules('正文<status>HP:100</status>', rules, 'output', { depth: 2 })).toBe('正文')
+    // input scope 仅对 depth 0..1 生效且支持 trimStrings + {{match}}
+    expect(applyPromptRegexRules('你好 [OOC:*加快节奏*]', rules, 'input', { depth: 0 })).toBe('你好 ([OOC:加快节奏]->加快节奏)')
+    expect(applyPromptRegexRules('你好 [OOC:*加快节奏*]', rules, 'input', { depth: 3 })).toBe('你好 [OOC:*加快节奏*]')
+    // output 规则不作用于 input
+    expect(applyPromptRegexRules('用户输入<status>x</status>', rules, 'input', { depth: 5 })).toBe('用户输入<status>x</status>')
   })
 })

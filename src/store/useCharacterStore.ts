@@ -7,10 +7,38 @@ import { flushSpatialBoard } from '../lib/spatialFlush'
 import { useSettingsStore } from './useSettingsStore'
 import { useToastStore } from './useToastStore'
 // UEX-P1-17：导入查重/冲突策略与处理结果类型
-import type { CharacterImportConflictPolicy, CharacterImportOutcome } from '../../shared/ipc-api'
+import type { CharacterImportBatchResult, CharacterImportCardExtras, CharacterImportConflictPolicy } from '../../shared/ipc-api'
+
+let importNoticeTimer: ReturnType<typeof setTimeout> | null = null
+let importErrorTimer: ReturnType<typeof setTimeout> | null = null
+let importProgressTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearImportProgressTimer(): void {
+  if (importProgressTimer) {
+    clearTimeout(importProgressTimer)
+    importProgressTimer = null
+  }
+}
+
+function scheduleImportProgressClear(delayMs = 1500): void {
+  clearImportProgressTimer()
+  importProgressTimer = setTimeout(() => {
+    importProgressTimer = null
+    useCharacterStore.setState({ importProgress: null })
+  }, delayMs)
+}
+
+function showImportError(message: string, delayMs = 8000): void {
+  if (importErrorTimer) clearTimeout(importErrorTimer)
+  useCharacterStore.setState({ importProgress: null, importError: message })
+  importErrorTimer = setTimeout(() => {
+    importErrorTimer = null
+    useCharacterStore.setState({ importError: null })
+  }, delayMs)
+}
 
 /** 导入角色卡后展示前端扩展落地提示（有内容才提示，8s 后自动清除）；UEX-P1-17：可附带查重/冲突明细 */
-function setImportNotice(cardExtras: { regexCount: number; quickReplyCount: number; skipped?: string[] } | null | undefined, importNote?: string): void {
+function setImportNotice(cardExtras: CharacterImportCardExtras | null | undefined, importNote?: string): void {
   const parts: string[] = []
   if (cardExtras) {
     if (cardExtras.regexCount > 0) parts.push(`${cardExtras.regexCount} 条正则脚本`)
@@ -26,8 +54,12 @@ function setImportNotice(cardExtras: { regexCount: number; quickReplyCount: numb
     segments.push(`已导入角色卡前端扩展：${parts.join('、')}${skippedNote}`)
   }
   if (segments.length === 0) return
+  if (importNoticeTimer) clearTimeout(importNoticeTimer)
   useCharacterStore.setState({ importNotice: segments.join('；') })
-  setTimeout(() => useCharacterStore.setState({ importNotice: null }), 8000)
+  importNoticeTimer = setTimeout(() => {
+    importNoticeTimer = null
+    useCharacterStore.setState({ importNotice: null })
+  }, 8000)
 }
 
 /** 创建示例角色 */
@@ -79,24 +111,10 @@ interface CharacterState {
   importPng: (conflict?: CharacterImportConflictPolicy) => Promise<Character | null>
   /** UEX-P1-17：conflict 为同名冲突策略（默认另存副本；相同卡始终跳过） */
   importJson: (conflict?: CharacterImportConflictPolicy) => Promise<Character | null>
-  /** UEX-P1-17：conflict 为同名冲突策略（默认另存副本；批内重复同策略去重） */
-  importBatch: (conflict?: CharacterImportConflictPolicy) => Promise<{
-    success: boolean
-    results?: { name: string; success: boolean; error?: string; needAvatar?: boolean; outcome?: CharacterImportOutcome; note?: string }[]
-    total?: number
-    successCount?: number
-    failCount?: number
-    /** UEX-P2-04：导入中被取消（success:true，已完成明细保留在 results） */
-    canceled?: boolean
-    /** UEX-P2-04：取消时未处理的文件数 */
-    skippedCount?: number
-    /** UEX-P1-17：内容相同自动跳过的数量 */
-    skippedIdentical?: number
-    /** UEX-P1-17：同名冲突另存副本的数量 */
-    copied?: number
-    /** UEX-P1-17：显式覆盖同名原卡的数量 */
-    overwritten?: number
-  } | null>
+  /** 统一导入角色卡（PNG / JSON，支持单张与多选；传 sourcePaths 时直接导入拖入文件） */
+  importCards: (conflict?: CharacterImportConflictPolicy, sourcePaths?: string[]) => Promise<CharacterImportBatchResult | null>
+  /** 兼容别名：等价于 importCards */
+  importBatch: (conflict?: CharacterImportConflictPolicy, sourcePaths?: string[]) => Promise<CharacterImportBatchResult | null>
   /** UEX-P2-04：取消进行中的批量导入（幂等：重复调用/无进行中批次均安全） */
   cancelImportBatch: () => Promise<void>
   exportPng: (id: string) => Promise<import('../../shared/ipc-api').CharacterExportResult>
@@ -273,6 +291,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   },
 
   importPng: async (conflict) => {
+    clearImportProgressTimer()
     const unbind = window.api.character.onImportProgress((data) => {
       set({ importProgress: data })
     })
@@ -290,26 +309,26 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
             pendingLorebookCharacterId: result.character.id,
           })
         }
-        setTimeout(() => set({ importProgress: null }), 1500)
+        scheduleImportProgressClear(1500)
         return result.character
       }
       // UEX-P1-17：内容相同自动跳过（不产生新卡），提示「已存在相同角色：{name}」
       if (result.success && result.outcome === 'skippedIdentical') {
         setImportNotice(undefined, result.note)
-        setTimeout(() => set({ importProgress: null }), 1500)
+        scheduleImportProgressClear(1500)
         return null
       }
       if (result.error) {
-        set({ importProgress: null, importError: result.error })
-        setTimeout(() => set({ importError: null }), 5000)
+        showImportError(result.error)
       }
       return null
     } finally {
-      setTimeout(() => { unbind(); set({ importProgress: null }) }, 2000)
+      unbind()
     }
   },
 
   importJson: async (conflict) => {
+    clearImportProgressTimer()
     const unbind = window.api.character.onImportProgress((data) => {
       set({ importProgress: data })
     })
@@ -330,62 +349,112 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         if (result.needAvatar) {
           set({ pendingAvatarId: result.character.id })
         }
-        setTimeout(() => set({ importProgress: null }), 1500)
+        scheduleImportProgressClear(1500)
         return result.character
       }
       // UEX-P1-17：内容相同自动跳过（不产生新卡），提示「已存在相同角色：{name}」
       if (result.success && result.outcome === 'skippedIdentical') {
         setImportNotice(undefined, result.note)
-        setTimeout(() => set({ importProgress: null }), 1500)
+        scheduleImportProgressClear(1500)
         return null
       }
       if (result.error) {
-        set({ importProgress: null, importError: result.error })
-        setTimeout(() => set({ importError: null }), 5000)
+        showImportError(result.error)
       }
       return null
     } finally {
-      setTimeout(() => { unbind(); set({ importProgress: null }) }, 2000)
+      unbind()
     }
   },
 
-  importBatch: async (conflict) => {
-    // UEX-P2-04：防重入——已有批量导入进行中时不再发起（主进程另有「已有导入任务进行中」兜底）
+  importCards: async (conflict, sourcePaths) => {
+    // UEX-P2-04：防重入——已有导入进行中时不再发起（主进程另有「已有导入任务进行中」兜底）
     if (get().importingBatch) return null
-    set({ importingBatch: true })
+    clearImportProgressTimer()
+    set({ importingBatch: true, importError: null })
     // 注册进度监听
     const unbind = window.api.character.onImportProgress((data) => {
       set({ importProgress: data })
     })
     try {
       // UEX-P1-17：conflict 透传给主进程（默认另存副本，'overwrite' 仅用户显式选择）
-      const result = await window.api.character.importBatch(conflict)
+      const result = sourcePaths && sourcePaths.length > 0
+        ? await window.api.character.importBatch(conflict, sourcePaths)
+        : await window.api.character.importBatch(conflict)
       // UEX-P2-04：区分「选文件对话框取消」（无明细，静默返回）与「导入中取消」（保留已完成明细供结果条展示）
       if (result.canceled && !result.success) { set({ importProgress: null }); return null }
       if (!result.success) {
         if (result.error) {
-          set({ importError: result.error, importProgress: null })
-          setTimeout(() => set({ importError: null }), 5000)
+          showImportError(result.error)
         } else {
           set({ importProgress: null })
         }
         return null
       }
-      await get().loadCharacters()
+      if ((result.successCount ?? 0) > 0) {
+        await get().loadCharacters()
+      }
+
+      const isSingleCompleted = result.total === 1 && !result.canceled
+      if (isSingleCompleted) {
+        if ((result.failCount ?? 0) > 0) {
+          const failedItem = result.results?.find(r => !r.success)
+          showImportError(failedItem?.error || '导入角色卡失败')
+          return result
+        }
+        if ((result.skippedIdentical ?? 0) > 0) {
+          const skippedItem = result.results?.find(r => r.outcome === 'skippedIdentical') ?? result.results?.[0]
+          setImportNotice(undefined, skippedItem?.note)
+          scheduleImportProgressClear(1500)
+          return result
+        }
+        const item = result.results?.find(r => r.success)
+        if (item) {
+          const hasExtras = !!(item.cardExtras && (item.cardExtras.regexCount > 0 || item.cardExtras.quickReplyCount > 0))
+          const hasConflictNote = item.outcome !== undefined && item.outcome !== 'imported' && !!item.note
+          if (hasExtras || hasConflictNote) {
+            setImportNotice(item.cardExtras, hasConflictNote ? item.note : undefined)
+          } else {
+            useToastStore.getState().push({ variant: 'success', title: `已导入角色「${item.name}」`, durationMs: 3000 })
+          }
+          const characterId = item.characterId ?? get().characters.find(c => c.name === item.name)?.id ?? null
+          if (result.lorebookSuggestions && result.lorebookSuggestions.length > 0 && characterId) {
+            set({
+              lorebookSuggestions: result.lorebookSuggestions,
+              pendingLorebookCharacterId: characterId,
+            })
+          }
+          if (item.needAvatar && characterId) {
+            set({ pendingAvatarId: characterId })
+          }
+        }
+        scheduleImportProgressClear(1500)
+        return result
+      }
+
       if (result.canceled) {
         // UEX-P2-04：已取消立即收起进度条（取消汇总由页面结果条展示，不自动消失）
         set({ importProgress: null })
+        if (result.total === 1 && (result.successCount ?? 0) === 0 && (result.failCount ?? 0) === 0) {
+          useToastStore.getState().push({ variant: 'info', title: '已取消导入', durationMs: 2500 })
+        }
       } else {
         // 完成后清除进度（延迟一点以便用户看到 100%）
-        setTimeout(() => set({ importProgress: null }), 1500)
-      }
-      // 如果有需要头像的角色，标记第一个
-      const needAvatarItem = result.results?.find(r => r.success && r.needAvatar)
-      if (needAvatarItem) {
-        const chars = get().characters
-        const matched = chars.find(c => c.name === needAvatarItem.name)
-        if (matched) {
-          set({ pendingAvatarId: matched.id })
+        scheduleImportProgressClear(1500)
+        // 汇总批内导入的前端扩展（正则/快捷回复），让用户知道扩展规则已生效
+        const aggregatedExtras = (result.results ?? []).reduce<{ regexCount: number; quickReplyCount: number; skipped: string[] }>(
+          (acc, r) => {
+            if (r.success && r.cardExtras) {
+              acc.regexCount += r.cardExtras.regexCount
+              acc.quickReplyCount += r.cardExtras.quickReplyCount
+              if (r.cardExtras.skipped?.length) acc.skipped.push(...r.cardExtras.skipped)
+            }
+            return acc
+          },
+          { regexCount: 0, quickReplyCount: 0, skipped: [] },
+        )
+        if (aggregatedExtras.regexCount > 0 || aggregatedExtras.quickReplyCount > 0) {
+          setImportNotice(aggregatedExtras)
         }
       }
       return result
@@ -394,6 +463,10 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       // UEX-P2-04：批次结束即解除防重入（取消后可立即重新发起）
       set({ importingBatch: false })
     }
+  },
+
+  importBatch: async (conflict, sourcePaths) => {
+    return get().importCards(conflict, sourcePaths)
   },
 
   // UEX-P2-04：取消进行中的批量导入（主进程幂等：重复调用/无批次均安全）

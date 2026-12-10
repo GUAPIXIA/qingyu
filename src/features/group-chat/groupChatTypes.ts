@@ -3,7 +3,7 @@
  *
  * 状态定义归群聊 feature；`src/store/useGroupChatStore.ts` 仍是页面消费的稳定状态入口。
  */
-import type { GroupChat, GroupMessage, GroupSession, Preset, MemoryFactRecord, NarrativeMode } from '../../../shared/types'
+import type { BranchColor, GroupChat, GroupMessage, GroupSession, Preset, MemoryFactRecord, NarrativeMode, SessionCheckpoint } from '../../../shared/types'
 import type { BudgetLoreItem, LorebookDiagnostics } from '../../../shared/chat-core/lorebook'
 import type { GroupContextBuildResult } from '../../store/groupChatContext'
 import type { FactSearchHit } from '../../../shared/domain/semanticFacts'
@@ -22,6 +22,10 @@ export interface GroupChatState {
   summarizingMemoryKey: string | null
   /** 最近一次长记忆总结的失败原因（key 标记归属会话，避免跨会话串提示） */
   memorySummaryError: { key: string; message: string } | null
+  /** 待定位滚动的消息 ID（由分支树点击存档点/分叉点触发，GroupChatPage 消费后清零） */
+  pendingScrollMessageId: string | null
+  /** 刚跳转定位的高亮消息 ID（柔和闪烁提示 2.4 秒后清零） */
+  highlightedMessageId: string | null
 
   loadGroups: () => Promise<void>
   setCurrentGroup: (group: GroupChat) => void
@@ -31,8 +35,34 @@ export interface GroupChatState {
 
   loadSessions: (groupId: string) => Promise<void>
   createSession: (groupId: string) => Promise<void>
+  /** 从指定消息原子分叉新群聊会话并自动切换 */
+  forkSession: (
+    groupId: string,
+    sourceSessionId: string,
+    branchMessageId: string,
+    opts?: {
+      title?: string
+      branchNote?: string
+      branchColor?: BranchColor
+      memoryPolicy?: 'auto' | 'inherit' | 'clear'
+    },
+  ) => Promise<GroupSession | null>
   switchSession: (groupId: string, sessionId: string) => Promise<void>
-  deleteSession: (groupId: string, sessionId: string) => Promise<void>
+  /** 切换会话并定位滚动到指定消息（用于分支树存档点/分叉点直达） */
+  jumpToMessage: (groupId: string, sessionId: string, messageId: string) => Promise<void>
+  clearPendingScroll: () => void
+  setHighlightedMessage: (messageId: string | null) => void
+  /** 保存或更新群聊会话某条消息的剧情存档点 */
+  saveCheckpoint: (groupId: string, sessionId: string, messageId: string, label: string) => Promise<SessionCheckpoint | null>
+  /** 删除群聊剧情存档点 */
+  removeCheckpoint: (groupId: string, sessionId: string, messageIdOrCheckpointId: string) => Promise<void>
+  /** 更新群聊分支展示元信息（标题 / 备注 / 色标） */
+  updateBranchMeta: (
+    groupId: string,
+    sessionId: string,
+    patch: { title?: string; branchNote?: string; branchColor?: BranchColor | null },
+  ) => Promise<void>
+  deleteSession: (groupId: string, sessionId: string, opts?: { cascadeChildren?: boolean }) => Promise<void>
   renameSession: (groupId: string, sessionId: string, title: string) => Promise<void>
   setSessionPersona: (personaId: string | null) => Promise<void>
   setSessionNarrativeMode: (mode: NarrativeMode) => Promise<void>

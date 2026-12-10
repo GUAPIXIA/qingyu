@@ -8,12 +8,24 @@ import { Regex as RegexIcon, Plus, Trash2, Pencil, Play } from 'lucide-react'
 import { ChevronDown, ChevronRight } from 'lucide'
 import { MorphingIcon } from '../components/common/MorphingIcon'
 import type { RegexRule } from '../../shared/types'
-import { applyRegexRules } from '../../shared/chat-core/regex'
+import { applyDisplayRegexRules, applyPromptRegexRules, applyRegexRules } from '../../shared/chat-core/regex'
+import { useRegexStore } from '../store/useRegexStore'
+import { useCharacterStore } from '../store/useCharacterStore'
 
 const scopeLabels: Record<RegexRule['scope'], string> = { input: '输入', output: '输出', both: '输入+输出' }
 const stageLabels: Record<NonNullable<RegexRule['stage']>, string> = {
   text: '文本',
-  markdown: 'Markdown',
+  markdown: 'Markdown（仅显示）',
+  prompt: '仅发给 AI',
+}
+
+function formatDepthBadge(rule: RegexRule): string | null {
+  const hasMin = typeof rule.minDepth === 'number' && Number.isFinite(rule.minDepth)
+  const hasMax = typeof rule.maxDepth === 'number' && Number.isFinite(rule.maxDepth)
+  if (!hasMin && !hasMax) return null
+  if (hasMin && hasMax) return rule.minDepth === rule.maxDepth ? `深度 ${rule.minDepth}` : `深度 ${rule.minDepth}–${rule.maxDepth}`
+  if (hasMin) return `深度 ≥${rule.minDepth}`
+  return `深度 ≤${rule.maxDepth}`
 }
 
 /** 规则分组键：空 group 归入「未分组」 */
@@ -26,13 +38,23 @@ export function RegexPage() {
   const [editing, setEditing] = useState<RegexRule | null>(null)
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [collapsedGroups, setCollapsedGroups] = usePersistentSet('regex-collapsed-groups')
+  const characters = useCharacterStore((s) => s.characters)
+  const characterNameMap = useMemo(() => {
+    const m = new Map<string, string>()
+    for (const c of characters) m.set(c.id, c.name)
+    return m
+  }, [characters])
   // 预览测试
   const [testScope, setTestScope] = useState<'input' | 'output'>('output')
+  const [testDepth, setTestDepth] = useState<string>('0')
   const [testInput, setTestInput] = useState('')
   const [testOutput, setTestOutput] = useState<{ text: string; applied: number; matched: number } | null>(null)
 
   const loadRules = () => {
-    window.api.regex.list().then(setRules)
+    window.api.regex.list().then((list) => {
+      setRules(list)
+      useRegexStore.getState().setRules(list)
+    })
   }
 
   useEffect(() => {
@@ -70,7 +92,7 @@ export function RegexPage() {
     loadRules()
   }
 
-  /** 全链路预览测试：按 scope + 两阶段应用所有启用规则 */
+  /** 全链路预览测试：按编辑规则当前阶段（text / markdown / prompt）与测试深度运行启用规则 */
   const handleTest = () => {
     if (!editing) return
     if (!testInput) {
@@ -78,9 +100,25 @@ export function RegexPage() {
       return
     }
     try {
-      const result = applyRegexRules(testInput, rules.filter(r => r.enabled), testScope, 'text')
+      const enabledRules = rules.filter((r) => r.enabled)
+      const parsedDepth = testDepth.trim() !== '' && Number.isFinite(Number(testDepth))
+        ? Math.max(0, Math.floor(Number(testDepth)))
+        : undefined
+      if (editing.stage === 'prompt') {
+        const promptRules = enabledRules.filter((r) => (r.stage ?? 'text') === 'prompt')
+        const out = applyPromptRegexRules(testInput, promptRules, testScope, { depth: parsedDepth })
+        setTestOutput({ text: out, applied: promptRules.length, matched: out !== testInput ? 1 : 0 })
+        return
+      }
+      if (editing.stage === 'markdown') {
+        const displayRules = enabledRules.filter((r) => (r.stage ?? 'text') === 'markdown')
+        const out = applyDisplayRegexRules(testInput, displayRules, { depth: parsedDepth })
+        setTestOutput({ text: out, applied: displayRules.length, matched: out !== testInput ? 1 : 0 })
+        return
+      }
+      const result = applyRegexRules(testInput, enabledRules, testScope, 'text')
       const markdown = testScope === 'output'
-        ? applyRegexRules(result.text, rules.filter(r => r.enabled), 'output', 'markdown')
+        ? applyRegexRules(result.text, enabledRules, 'output', 'markdown')
         : result
       setTestOutput({ text: markdown.text, applied: result.applied + (testScope === 'output' ? markdown.applied : 0), matched: result.matched + (testScope === 'output' ? markdown.matched : 0) })
     } catch {
@@ -163,9 +201,30 @@ export function RegexPage() {
                               <span className="px-1.5 py-0.5 rounded text-xs bg-tavern-bg-hover text-tavern-text-muted">
                                 {scopeLabels[rule.scope]}
                               </span>
-                              <span className="px-1.5 py-0.5 rounded text-xs bg-tavern-bg-hover text-tavern-text-muted">
+                              <span className={cn(
+                                'px-1.5 py-0.5 rounded text-xs',
+                                rule.stage === 'prompt'
+                                  ? 'bg-sky-500/12 text-sky-600 dark:text-sky-300'
+                                  : 'bg-tavern-bg-hover text-tavern-text-muted',
+                              )}>
                                 {stageLabels[rule.stage ?? 'text']}
                               </span>
+                              {formatDepthBadge(rule) && (
+                                <span
+                                  className="px-1.5 py-0.5 rounded text-xs bg-tavern-bg-hover text-tavern-text-muted"
+                                  title="深度窗口（0 = 最新消息，数字越大越靠前）"
+                                >
+                                  {formatDepthBadge(rule)}
+                                </span>
+                              )}
+                              {rule.characterId && (
+                                <span
+                                  className="px-1.5 py-0.5 rounded text-xs bg-tavern-accent-soft text-tavern-accent"
+                                  title={`仅在角色「${characterNameMap.get(rule.characterId) ?? rule.characterId}」的对话中生效`}
+                                >
+                                  角色：{characterNameMap.get(rule.characterId) ?? rule.characterId}
+                                </span>
+                              )}
                               {rule.triggerPattern && (
                                 <span className="px-1.5 py-0.5 rounded text-xs bg-tavern-accent-soft text-tavern-accent" title={`仅当文本匹配 ${rule.triggerPattern} 时执行`}>
                                   触发
@@ -194,10 +253,14 @@ export function RegexPage() {
                               </button>
                             </div>
                           </div>
-                          <div className="text-sm text-tavern-text-muted font-mono">
-                            <span className="text-tavern-text-soft">/{rule.pattern || '...'}/{rule.flags || 'g'}</span>
+                          <div className="text-sm text-tavern-text-muted font-mono break-all">
+                            <span className="text-tavern-text-soft">
+                              /{rule.pattern.length > 140 ? `${rule.pattern.slice(0, 140)}…` : (rule.pattern || '...')}/{rule.flags || 'g'}
+                            </span>
                             <span className="text-tavern-accent mx-2">→</span>
-                            <span className="text-tavern-text-soft">"{rule.replacement}"</span>
+                            <span className="text-tavern-text-soft">
+                              "{rule.replacement.length > 160 ? `${rule.replacement.slice(0, 160)}…（${rule.replacement.length} 字符）` : rule.replacement}"
+                            </span>
                           </div>
                         </div>
                       ))}
@@ -298,13 +361,14 @@ export function RegexPage() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="label">处理阶段</label>
-                <div className="flex gap-2">
-                  {(['text', 'markdown'] as const).map((stage) => (
+                <div className="flex flex-wrap gap-1.5">
+                  {(['text', 'markdown', 'prompt'] as const).map((stage) => (
                     <button
                       key={stage}
+                      type="button"
                       onClick={() => setEditing({ ...editing, stage })}
                       className={cn(
-                        'px-3 py-1.5 rounded-lg text-sm transition-colors',
+                        'px-2.5 py-1.5 rounded-lg text-xs transition-colors',
                         (editing.stage ?? 'text') === stage
                           ? 'bg-tavern-accent text-tavern-bg'
                           : 'bg-tavern-bg-hover text-tavern-text-muted hover:text-tavern-text'
@@ -315,21 +379,85 @@ export function RegexPage() {
                   ))}
                 </div>
                 <p className="text-xs text-tavern-text-muted mt-1">
-                  {editing.stage === 'markdown' ? 'Markdown 阶段：仅对输出生效，在文本规则之后链式应用（渲染层修复）' : '文本阶段：对输入/输出文本直接应用'}
+                  {editing.stage === 'markdown'
+                    ? '仅显示（markdownOnly）：仅在屏幕渲染前替换，不改动存盘原文和发给 AI 的上下文'
+                    : editing.stage === 'prompt'
+                      ? '仅发给 AI（promptOnly）：仅在发送给模型前清洗历史上下文，不改动存盘原文和屏幕显示'
+                      : '文本阶段：直接改写输入/输出并写入存盘原文'}
                 </p>
               </div>
               <div>
-                <label className="label">触发器（匹配才执行）</label>
+                <label className="label">归属角色（可选）</label>
+                <select
+                  className="input text-sm"
+                  value={editing.characterId ?? ''}
+                  onChange={(e) => setEditing({ ...editing, characterId: e.target.value || null })}
+                >
+                  <option value="">全局（所有角色生效）</option>
+                  {characters.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      仅角色：{c.name}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-tavern-text-muted mt-1">
+                  绑定到指定角色后不会污染其他角色的对话
+                </p>
+              </div>
+            </div>
+
+            {(editing.stage === 'markdown' || editing.stage === 'prompt') && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="label">最小深度（minDepth，可选）</label>
+                  <input
+                    type="number"
+                    min={0}
+                    className="input font-mono"
+                    value={editing.minDepth ?? ''}
+                    onChange={(e) => {
+                      const raw = e.target.value.trim()
+                      setEditing({
+                        ...editing,
+                        minDepth: raw === '' ? null : Math.max(0, Math.floor(Number(raw))),
+                      })
+                    }}
+                    placeholder="留空 = 不限；填 2 = 仅对 2 轮以前生效"
+                  />
+                </div>
+                <div>
+                  <label className="label">最大深度（maxDepth，可选）</label>
+                  <input
+                    type="number"
+                    min={0}
+                    className="input font-mono"
+                    value={editing.maxDepth ?? ''}
+                    onChange={(e) => {
+                      const raw = e.target.value.trim()
+                      setEditing({
+                        ...editing,
+                        maxDepth: raw === '' ? null : Math.max(0, Math.floor(Number(raw))),
+                      })
+                    }}
+                    placeholder="留空 = 不限；0 = 仅最新一条"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label className="label">触发器（匹配才执行）</label>
+              <div className="grid grid-cols-3 gap-2">
                 <input
                   type="text"
-                  className="input font-mono"
+                  className="input font-mono col-span-2"
                   value={editing.triggerPattern ?? ''}
                   onChange={(e) => setEditing({ ...editing, triggerPattern: e.target.value })}
                   placeholder="留空 = 总是执行；如：\\*\\*（含粗体才处理）"
                 />
                 <input
                   type="text"
-                  className="input font-mono mt-1.5"
+                  className="input font-mono"
                   value={editing.triggerFlags ?? 'i'}
                   onChange={(e) => setEditing({ ...editing, triggerFlags: e.target.value })}
                   placeholder="触发标志（默认 i）"
@@ -374,6 +502,18 @@ export function RegexPage() {
                   预览测试
                 </label>
                 <div className="flex items-center gap-2 text-xs">
+                  {(editing.stage === 'markdown' || editing.stage === 'prompt') && (
+                    <>
+                      <span className="text-tavern-text-muted">测试深度</span>
+                      <input
+                        type="number"
+                        min={0}
+                        className="input text-xs py-1 px-2 w-16 font-mono"
+                        value={testDepth}
+                        onChange={(e) => setTestDepth(e.target.value)}
+                      />
+                    </>
+                  )}
                   <span className="text-tavern-text-muted">范围</span>
                   <select
                     className="input text-xs py-1 px-2 w-24"

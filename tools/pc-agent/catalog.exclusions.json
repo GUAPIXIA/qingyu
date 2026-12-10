@@ -88,6 +88,11 @@
       "kind": "event",
       "reason": "事件订阅（F3 设置变更广播）：同上",
       "registeredAt": "2026-10-05"
+    },
+    {
+      "apiPath": "window.api.file.getPathForFile",
+      "reason": "渲染层拖拽辅助：同步读取浏览器原生 File 对象的磁盘路径（封装 Electron webUtils.getPathForFile），非 IPC 动作，外部 Agent 可直接传路径字符串给各导入接口",
+      "registeredAt": "2026-12-09"
     }
   ]
 }

@@ -11,7 +11,7 @@ import { estimateTokens } from '../../../shared/chat-core/tokenCounter'
 import { countChars } from '../../utils/charCounter'
 import { replaceVariables } from '../../../shared/chat-core/variables'
 import { resolveEffectiveTemplate } from '../../../shared/chat-core/chatTemplates'
-import { collectStopStrings, findStopIndex } from '../../../shared/chat-core/regex'
+import { collectStopStrings, filterSaveTimeRegexRules, findStopIndex } from '../../../shared/chat-core/regex'
 import { logError, logInfo, logWarn } from '../../lib/logger'
 import { pushToast } from '../../store/useToastStore'
 import { safeSave } from '../../lib/safeOps'
@@ -345,10 +345,10 @@ export async function streamGroupAI(
       preset = allPresets.find(p => p.id === speaker.boundPresetId) ?? null
     }
 
-    // 加载正则规则
+    // 加载正则规则（限定当前发言角色 + 仅存盘前 text 阶段，markdown 阶段交由展示层非破坏性执行）
     let regexRules: import('../../../shared/types').RegexRule[] = []
     try {
-      regexRules = await window.api.regex.list()
+      regexRules = filterSaveTimeRegexRules(await window.api.regex.list(), speaker.id)
     } catch { /* 忽略 */ }
 
 
@@ -608,10 +608,21 @@ export async function streamGroupAI(
             spatialGroupGenerationId: completedMessage.spatialGroupGenerationId } : m),
         }))
 
-        // 字符用量统计
+        // 字符与精确 Token/缓存用量统计
         const model = vision?.model ?? profile.model
+        const effectiveProvider = vision?.provider ?? profile.provider
         const outputChars = countChars(processed || '').total
-        const usageInfo = { inputChars: 0, outputChars, totalChars: outputChars, model, timestamp: Date.now() }
+        const apiUsage = payload.usage
+        const tokenFields = apiUsage
+          ? {
+              promptTokens: apiUsage.promptTokens,
+              completionTokens: apiUsage.completionTokens,
+              ...(apiUsage.cacheReadTokens !== undefined ? { cacheReadTokens: apiUsage.cacheReadTokens } : {}),
+              ...(apiUsage.cacheWriteTokens !== undefined ? { cacheWriteTokens: apiUsage.cacheWriteTokens } : {}),
+              ...(apiUsage.reasoningTokens !== undefined ? { reasoningTokens: apiUsage.reasoningTokens } : {}),
+            }
+          : {}
+        const usageInfo = { inputChars: 0, outputChars, totalChars: outputChars, ...tokenFields, model, timestamp: Date.now() }
         set((s: GroupChatState) => ({
           messages: s.messages.map((m: GroupMessage) => m.id === msgId ? { ...m, charUsage: usageInfo } : m),
         }))
@@ -619,7 +630,9 @@ export async function streamGroupAI(
         if (sid) {
           window.api.usage.record({
             timestamp: Date.now(), characterId: speaker.id, sessionId: sid, model,
+            provider: effectiveProvider,
             inputChars: 0, outputChars, totalChars: outputChars,
+            ...tokenFields,
           }).catch((e) => logError('GroupChatStore:recordUsage', e))
         }
 
@@ -708,6 +721,7 @@ export async function streamGroupAI(
         frequencyPenalty: preset?.frequencyPenalty ?? 0,
         presencePenalty: preset?.presencePenalty ?? 0,
         stream: true,
+        promptCaching: useSettingsStore.getState().settings.promptCachingEnabled !== false,
         instructTemplate,
         // 阶段8（§4.3）：门控指令由预算结果反推（tokens 即本轮推理预留），与单聊同口径
         ...(requestPlan.requestBudget?.gate
@@ -807,10 +821,10 @@ export async function streamGroupAIFree(
       preset = allPresets.find(p => p.id === group.presetId) ?? null
     }
 
-    // 加载正则规则
+    // 加载正则规则（自由发言无单一绑定角色，仅取全局存盘前 text 阶段）
     let regexRules: import('../../../shared/types').RegexRule[] = []
     try {
-      regexRules = await window.api.regex.list()
+      regexRules = filterSaveTimeRegexRules(await window.api.regex.list(), null)
     } catch { /* 忽略 */ }
 
     // 预加载所有成员绑定的世界书
@@ -1042,14 +1056,27 @@ export async function streamGroupAIFree(
         if (replacementCommitted !== false && finalizedReply && (stopStringsHit ? 'stop' : finishReason) === 'stop' && !finalizedReply.noticeFields.generationError && !finalizedReply.noticeFields.generationNotice) await registerGroupSpatialMessages(group.id, sessionId, requestId, spatialBurst, savedMessages)
         await finishGroupSpatialBurst(group.id, sessionId)
 
-        // 字符用量统计
+        // 字符与精确 Token/缓存用量统计
         const model = vision?.model ?? profile.model
+        const effectiveProvider = vision?.provider ?? profile.provider
         const outputChars = countChars(processed || '').total
+        const apiUsage = payload.usage
+        const tokenFields = apiUsage
+          ? {
+              promptTokens: apiUsage.promptTokens,
+              completionTokens: apiUsage.completionTokens,
+              ...(apiUsage.cacheReadTokens !== undefined ? { cacheReadTokens: apiUsage.cacheReadTokens } : {}),
+              ...(apiUsage.cacheWriteTokens !== undefined ? { cacheWriteTokens: apiUsage.cacheWriteTokens } : {}),
+              ...(apiUsage.reasoningTokens !== undefined ? { reasoningTokens: apiUsage.reasoningTokens } : {}),
+            }
+          : {}
         const sid = get().currentSessionId
         if (sid) {
           window.api.usage.record({
             timestamp: Date.now(), characterId: '__free__', sessionId: sid, model,
+            provider: effectiveProvider,
             inputChars: 0, outputChars, totalChars: outputChars,
+            ...tokenFields,
           }).catch((e) => logError('GroupChatStore:recordUsage', e))
         }
 
@@ -1123,6 +1150,7 @@ export async function streamGroupAIFree(
         frequencyPenalty: preset?.frequencyPenalty ?? 0,
         presencePenalty: preset?.presencePenalty ?? 0,
         stream: true,
+        promptCaching: useSettingsStore.getState().settings.promptCachingEnabled !== false,
         instructTemplate,
         // 阶段8（§4.3）：门控指令由预算结果反推（tokens 即本轮推理预留），与单聊同口径
         ...(requestPlan.requestBudget?.gate

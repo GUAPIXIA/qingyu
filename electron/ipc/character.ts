@@ -24,12 +24,13 @@ import {
   type ImportResolution,
 } from '../services/charCard'
 import type { Character, Settings } from '../../shared/types'
-import type { CharacterSaveOptions } from '../../shared/ipc-api'
+import type { CharacterImportBatchItem, CharacterSaveOptions } from '../../shared/ipc-api'
 import { IPC_EVENTS } from '../../shared/ipc-channels'
 import { safeId } from '../utils/pathGuard'
 import { DIRS, readJson, withFileLock } from '../services/storage'
 import { suggestLorebooks } from '../services/lorebookMatcher'
 import { notifyCharactersChanged } from './changeBroadcast'
+import { deleteRulesByCharacterId } from './regex'
 
 const log = createLogger('character')
 
@@ -140,6 +141,9 @@ export function registerCharacterIPC(ipcMain: IpcMain, dialog: Dialog): void {
     // NEW-M4：持锁删除。S2-04：deleteCharacterThroughDomain 产生 tombstone 并删除聚合文件
     await withCharacterLock(id, () => {
       deleteCharacterThroughDomain(id)
+    })
+    await deleteRulesByCharacterId(id).catch((err) => {
+      log.warn('删除角色时清理专属正则失败', { id, err: err instanceof Error ? err.message : String(err) })
     })
     log.info('角色已删除', { id })
     notifyCharactersChanged()
@@ -364,9 +368,11 @@ export function registerCharacterIPC(ipcMain: IpcMain, dialog: Dialog): void {
         : []
       if (filePaths.length === 0) {
         const result = await dialog.showOpenDialog({
-          title: '批量导入角色卡',
+          title: '导入角色卡（PNG / JSON，可多选）',
           filters: [
-            { name: '角色卡文件', extensions: ['png', 'json'] },
+            { name: '角色卡文件 (PNG / JSON)', extensions: ['png', 'json'] },
+            { name: 'PNG 角色卡', extensions: ['png'] },
+            { name: 'JSON 角色卡', extensions: ['json'] },
           ],
           properties: ['openFile', 'multiSelections'],
         })
@@ -377,13 +383,15 @@ export function registerCharacterIPC(ipcMain: IpcMain, dialog: Dialog): void {
       }
 
       const total = filePaths.length
-      const batchResults: { name: string; success: boolean; error?: string; needAvatar?: boolean; outcome?: ImportOutcome; note?: string }[] = []
+      const batchResults: CharacterImportBatchItem[] = []
       let successCount = 0
       let failCount = 0
       // UEX-P1-17：查重/冲突结果计数（相同跳过 / 副本 / 覆盖）
       let skippedIdenticalCount = 0
       let copiedCount = 0
       let overwrittenCount = 0
+      // 单张导入成功时保留已落盘角色对象，用于生成世界书推荐（与原单张导入体验一致）
+      let singleSavedCharacter: Character | null = null
 
       const proxyUrl = getCoverProxyUrl()
 
@@ -395,8 +403,9 @@ export function registerCharacterIPC(ipcMain: IpcMain, dialog: Dialog): void {
       }
       // UEX-P2-04：解析/封面下载阶段补阶段级进度（起始一条 + 每文件解析完成计数）
       let parsedCount = 0
+      const singleFileName = total === 1 ? (filePaths[0].split(/[\\/]/).pop() || filePaths[0]) : ''
       safeSend(event.sender, IPC_EVENTS.characterImportProgress, {
-        current: 0, total, fileName: '解析角色卡中…', status: 'processing' as const,
+        current: 0, total, fileName: total === 1 ? singleFileName : '解析角色卡中…', status: 'processing' as const,
       })
       const parseResults: (ParsedFile | { filePath: string; fileName: string; error: string } | { filePath: string; fileName: string; skipped: true })[] = await Promise.all(
         filePaths.map(async (filePath) => {
@@ -412,12 +421,12 @@ export function registerCharacterIPC(ipcMain: IpcMain, dialog: Dialog): void {
             } else if (ext === 'json') {
               character = await importCharacterFromJson(filePath, proxyUrl, batch.controller.signal)
             } else {
-              throw new Error('不支持的文件格式')
+              throw new Error('不支持的文件格式，请选择 PNG 或 JSON 角色卡')
             }
             // UEX-P2-04：单文件解析完成即上报（含封面下载已在解析内完成）
             parsedCount++
             safeSend(event.sender, IPC_EVENTS.characterImportProgress, {
-              current: parsedCount, total, fileName: `解析完成：${fileName}`, status: 'processing' as const,
+              current: parsedCount, total, fileName: total === 1 ? fileName : `解析完成：${fileName}`, status: 'processing' as const,
             })
             return { filePath, fileName, character }
           } catch (e) {
@@ -482,8 +491,8 @@ export function registerCharacterIPC(ipcMain: IpcMain, dialog: Dialog): void {
       }
 
       // 并发池
-      async function runWithPool(items: ResolvedImportItem[], limit: number, fn: (item: ResolvedImportItem) => Promise<{ name: string; success: boolean; error?: string; needAvatar?: boolean; outcome?: ImportOutcome; note?: string }>) {
-        const results: { name: string; success: boolean; error?: string; needAvatar?: boolean; outcome?: ImportOutcome; note?: string }[] = []
+      async function runWithPool(items: ResolvedImportItem[], limit: number, fn: (item: ResolvedImportItem) => Promise<CharacterImportBatchItem>) {
+        const results: CharacterImportBatchItem[] = []
         let cursor = 0
 
         async function worker() {
@@ -515,9 +524,10 @@ export function registerCharacterIPC(ipcMain: IpcMain, dialog: Dialog): void {
         const character = resolution.character
         try {
           // UEX-P1-17：副本/覆盖与新卡走同一落盘入口（覆盖保留原 id 与会话关联，覆盖前清理旧媒体）
-          await persistResolvedCharacter(resolution)
+          const cardExtras = await persistResolvedCharacter(resolution)
+          if (total === 1) singleSavedCharacter = character
           const needAvatar = !character.avatar
-          return { name: character.name, success: true, needAvatar, outcome: resolution.outcome, note: resolution.note }
+          return { name: character.name, characterId: character.id, success: true, needAvatar, cardExtras, outcome: resolution.outcome, note: resolution.note }
         } catch (e) {
           log.error('批量导入保存失败', { fileName: item.fileName, error: (e as Error).message })
           return { name: item.fileName, success: false, error: (e as Error).message }
@@ -532,6 +542,10 @@ export function registerCharacterIPC(ipcMain: IpcMain, dialog: Dialog): void {
           else if (r.outcome === 'overwritten') overwrittenCount++
         }
         else failCount++
+      }
+      if (successCount > 0) {
+        // F3：主进程侧写入后广播，让已加载界面及时同步
+        notifyCharactersChanged()
       }
       batchResults.push(...failedParses, ...saveResults)
 
@@ -553,6 +567,9 @@ export function registerCharacterIPC(ipcMain: IpcMain, dialog: Dialog): void {
           overwritten: overwrittenCount,
         }
       }
+      const lorebookSuggestions = total === 1 && singleSavedCharacter
+        ? suggestLorebooks(singleSavedCharacter)
+        : undefined
       log.info('批量导入完成', { total, successCount, failCount, skippedIdenticalCount, copiedCount, overwrittenCount })
       return {
         success: true,
@@ -564,6 +581,7 @@ export function registerCharacterIPC(ipcMain: IpcMain, dialog: Dialog): void {
         skippedIdentical: skippedIdenticalCount,
         copied: copiedCount,
         overwritten: overwrittenCount,
+        ...(lorebookSuggestions && lorebookSuggestions.length > 0 ? { lorebookSuggestions } : {}),
       }
     } catch (e) {
       log.error('批量导入失败', { error: (e as Error).message })

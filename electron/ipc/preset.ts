@@ -3,7 +3,7 @@ import { basename, extname, join } from 'node:path'
 import { DIRS, listJsonFilesAsync, serializeJson } from '../services/storage'
 import { createLogger } from '../services/logger'
 import type { Preset } from '../../shared/types'
-import { normalizeImportedPreset, normalizePreset } from '../../shared/preset'
+import { exportPresetToSillyTavern, normalizeImportedPreset, normalizePreset } from '../../shared/preset'
 import { nanoid } from 'nanoid'
 import { safeId } from '../utils/pathGuard'
 import { writeThroughDomain, deleteThroughDomain } from '../domain/syncDomainService'
@@ -352,12 +352,13 @@ export function registerPresetIPC(ipcMain: IpcMain, dialog: Dialog): void {
       name: imported.preset.name,
       sourceFormat: imported.sourceFormat,
       unsupportedFields: imported.unsupportedFields,
+      ...(imported.summary ? { summary: imported.summary } : {}),
     })
     return imported
   })
 
-  // 导出单个预设到 JSON（targetPath：显式目标路径，传入时不弹系统对话框）
-  ipcMain.handle('preset:exportJson', async (_e, id: string, targetPath?: string) => {
+  // 导出单个预设到 JSON（targetPath：显式目标路径；format：qingyu 原生或 sillytavern 兼容）
+  ipcMain.handle('preset:exportJson', async (_e, id: string, targetPath?: string, format?: 'qingyu' | 'sillytavern') => {
     safeId(id)
     const { readFileSync } = await import('node:fs')
     const { dialog: d } = await import('electron')
@@ -367,14 +368,21 @@ export function registerPresetIPC(ipcMain: IpcMain, dialog: Dialog): void {
       preset = getBuiltinPresets().find((p) => p.id === id) ?? null
     } else {
       const raw = readFileSync(join(DIRS.presets(), `${id}.json`), 'utf-8')
-      preset = JSON.parse(raw) as Preset
+      preset = normalizePreset(JSON.parse(raw))
     }
     if (!preset) return { ok: false, error: '预设不存在' }
+    const exportFormat = format === 'sillytavern' ? 'sillytavern' : 'qingyu'
+    const exportPayload = exportFormat === 'sillytavern'
+      ? exportPresetToSillyTavern(preset)
+      : preset
     let chosenPath = typeof targetPath === 'string' && targetPath.trim() ? targetPath : ''
     if (!chosenPath) {
+      const defaultFileName = exportFormat === 'sillytavern'
+        ? `${preset.name}-ST.json`
+        : `${preset.name}.json`
       const result = await d.showSaveDialog({
-        title: '导出预设',
-        defaultPath: `${preset.name}.json`,
+        title: exportFormat === 'sillytavern' ? '导出为 SillyTavern 预设' : '导出预设',
+        defaultPath: defaultFileName,
         filters: [{ name: 'JSON 文件', extensions: ['json'] }],
       })
       if (result.canceled || !result.filePath) return { ok: false, canceled: true }
@@ -382,8 +390,8 @@ export function registerPresetIPC(ipcMain: IpcMain, dialog: Dialog): void {
     }
     // 导出目标是用户选择的路径，位于同步域数据目录之外、不属于同步实体：
     // 不写 journal，但仍走统一原子写工具（同目录 tmp + rename），不使用原始写函数。
-    writeFileAtomic(chosenPath, JSON.stringify(preset, null, 2))
-    log.info('预设已导出', { id: preset.id, name: preset.name, path: chosenPath })
+    writeFileAtomic(chosenPath, JSON.stringify(exportPayload, null, 2))
+    log.info('预设已导出', { id: preset.id, name: preset.name, format: exportFormat, path: chosenPath })
     return { ok: true, path: chosenPath }
   })
 }

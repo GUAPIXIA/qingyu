@@ -34,8 +34,8 @@ import { countChars } from '../utils/charCounter'
 import { isLocalProvider, isLocalUrl } from '../utils/defaults'
 import { replaceVariables } from '../../shared/chat-core/variables'
 import { resolveEffectiveTemplate } from '../../shared/chat-core/chatTemplates'
-import { collectStopStrings, findStopIndex } from '../../shared/chat-core/regex'
-import { trimContinuationOverlap } from '../../shared/chat-core/messagePostProcess'
+import { collectStopStrings, filterSaveTimeRegexRules, findStopIndex } from '../../shared/chat-core/regex'
+import { mergePrefillWithOutput, trimContinuationOverlap } from '../../shared/chat-core/messagePostProcess'
 import { lorebookCache } from '../features/lorebook/lorebookCache'
 import type { BudgetLoreItem } from '../../shared/chat-core/lorebook'
 import { logError, logInfo, logWarn } from '../lib/logger'
@@ -92,7 +92,12 @@ export function getActiveStreamMessageId(): string | null {
 interface StreamState {
   requestId: string
   aiMessageId: string
+  /** 屏幕可见累积文本（若含回复预填，为合并后展示正文） */
   accumulated: string
+  /** 模型实际返回的原始流式正文（不含预填前缀，用于零输出/恢复与 prefillDropped 判定） */
+  rawStreamed: string
+  /** 本轮回复预填前缀（K4：流式合并展示，若 prefillDropped 则撤回） */
+  prefill: string
   flushTimer: ReturnType<typeof setTimeout> | null
   unbindChunk: () => void
   unbindDone: () => void
@@ -115,7 +120,9 @@ export function claimUserStop(): { requestId: string; aiMessageId: string; conte
   const st = activeStream
   if (!st) return null
   if (!st.latch.claim('user_cancel')) return null
-  const result = { requestId: st.requestId, aiMessageId: st.aiMessageId, content: st.accumulated }
+  // 若模型尚未输出任何字符，不把孤立 prefill 当作已见正文落盘
+  const visibleContent = st.rawStreamed ? st.accumulated : ''
+  const result = { requestId: st.requestId, aiMessageId: st.aiMessageId, content: visibleContent }
   cleanupActiveStream()
   return result
 }
@@ -700,7 +707,7 @@ export async function streamAIResponse(
   let stopStrings: string[] = []
   let streamRegexRules: import('../../shared/types').RegexRule[] = []
   try {
-    streamRegexRules = await window.api.regex.list()
+    streamRegexRules = filterSaveTimeRegexRules(await window.api.regex.list(), character.id)
     stopStrings = collectStopStrings(streamRegexRules)
   } catch { /* 忽略 */ }
 
@@ -885,17 +892,21 @@ export async function streamAIResponse(
     const st = activeStream
     if (!st || st.requestId !== requestId) return
     if (!st.latch.claim('idle_timeout')) return
-    const partial = st.accumulated
+    const partial = st.rawStreamed ? st.accumulated : ''
     cleanupActiveStream()
     window.api.ai.cancelChat(requestId, 'timeout').catch(() => { /* ignore */ })
     void finalizeExceptionTerminal('idle_timeout', partial, '请求超时')
   }
 
-  const onChunk = (data: { requestId: string; text: string }) => {    if (data.requestId !== requestId) return
+  const onChunk = (data: { requestId: string; text: string }) => {
+    if (data.requestId !== requestId) return
     if (!activeStream || activeStream.requestId !== requestId) return
     // 迟到 chunk：已有终止分支抢占（finalizing/persisted/cancelled/failed）后忽略
     if (!activeStream.latch.acceptsStreamEvent()) return
-    activeStream.accumulated += data.text
+    activeStream.rawStreamed += data.text
+    activeStream.accumulated = activeStream.prefill
+      ? mergePrefillWithOutput(activeStream.prefill, activeStream.rawStreamed)
+      : activeStream.rawStreamed
     // 停止字符串：命中后截断并提前终止（主进程取消后发 ai:done，按正常 stop 进统一收尾管线）
     if (stopStrings.length > 0) {
       const idx = findStopIndex(activeStream.accumulated, stopStrings)
@@ -925,8 +936,15 @@ export async function streamAIResponse(
   const unbindDone = window.api.ai.onComplete((payload) => {
     const { requestId: doneId, finishReason = 'unknown' } = payload
     if (doneId !== requestId) return
-    const rawContent = activeStream?.accumulated ?? ''
+    const rawStreamed = activeStream?.rawStreamed ?? ''
     const stopStringsHit = activeStream?.stopStringsHit === true
+    const prefillText = activeStream?.prefill ?? ''
+    // K4：适配器若因思考模式/400 剥离了 Prefill，则仅采用模型实际输出；否则合并预填前缀（带防复述）
+    const rawContent = stopStringsHit
+      ? (activeStream?.accumulated ?? '')
+      : payload.prefillDropped
+        ? rawStreamed
+        : (prefillText ? mergePrefillWithOutput(prefillText, rawStreamed) : rawStreamed)
     // 阶段7：供应商 finishReason 与应用层 terminationCause 分离映射；
     // 停止字符串命中后主进程发的 cancelled 按正常 stop 收束，不是用户停止。
     // 阶段8（§4.4/§4.7）：主进程的提前中止以结构化元数据下发，不再靠错误文本推断
@@ -939,11 +957,11 @@ export async function streamAIResponse(
     cleanupActiveStream()
 
     // 阶段8（§4.5）：空正文 + 推理挤占 → 降一档恢复一次（复用同一上下文快照，仅重算预算）。
-    // 有正文的 length / 用户停止 / 已恢复过 / 无更低档位都不触发。
+    // 判定空正文以模型真实输出 rawStreamed 为准，避免孤立 prefill 掩盖零输出。
     const recoveryLevel = nextRecoveryLevel({
       terminationCause: payload.terminationCause,
       finishReason,
-      rawText: rawContent,
+      rawText: rawStreamed,
       usage: payload.usage,
       currentLevel: chatGate?.level,
       recoveryUsed: opts.gateRecoveryUsed === true || stopStringsHit,
@@ -992,12 +1010,23 @@ export async function streamAIResponse(
         }
       }
 
-      // 字符用量统计：精确计算输入和输出字符数（model 记录实际使用的模型，含识图模型切换）
+      // 字符与精确 Token/缓存用量统计（model 记录实际使用的模型，含识图模型切换）
       const model = effectiveModel
+      const effectiveProvider = vision?.provider ?? profile.provider
       const outputChars = countChars(contentForComplete).total
       const inputChars = opts.inputText ? countChars(opts.inputText).total : 0
       const totalChars = inputChars + outputChars
-      const usageInfo = { inputChars, outputChars, totalChars, model, timestamp: Date.now() }
+      const apiUsage = payload.usage
+      const tokenFields = apiUsage
+        ? {
+            promptTokens: apiUsage.promptTokens,
+            completionTokens: apiUsage.completionTokens,
+            ...(apiUsage.cacheReadTokens !== undefined ? { cacheReadTokens: apiUsage.cacheReadTokens } : {}),
+            ...(apiUsage.cacheWriteTokens !== undefined ? { cacheWriteTokens: apiUsage.cacheWriteTokens } : {}),
+            ...(apiUsage.reasoningTokens !== undefined ? { reasoningTokens: apiUsage.reasoningTokens } : {}),
+          }
+        : {}
+      const usageInfo = { inputChars, outputChars, totalChars, ...tokenFields, model, timestamp: Date.now() }
       set((state: ChatState) => ({
         messages: state.messages.map(m => m.id === aiMessageId ? { ...m, charUsage: usageInfo } : m),
       }))
@@ -1009,9 +1038,11 @@ export async function streamAIResponse(
           characterId: character.id,
           sessionId: sid,
           model,
+          provider: effectiveProvider,
           inputChars,
           outputChars,
           totalChars,
+          ...tokenFields,
         }), '用量记录')
       }
 
@@ -1046,13 +1077,13 @@ export async function streamAIResponse(
     const friendly = friendlyError(data.error)
     // 阶段7：普通 ai:error 接入统一异常收口——先抢占终止权并读取完整 accumulated，
     // 半截正文必须经过最终处理管线后才允许保存；迟到 error（done/timeout 已收口）只复位状态。
-    const raw = activeStream?.accumulated ?? ''
+    const raw = activeStream?.rawStreamed ? activeStream.accumulated : ''
     // G1 取证后收口：主进程把"零输出"（适配器零输出防御）与传输失败分开分类后，
     // 空正文允许一次恢复——有更低档位则降档，否则同档重试（deepseek-v4 的 off 已是末级）。
     const emptyOutputRecovery = latch.acceptsStreamEvent()
       ? resolveEmptyOutputRecovery({
           errorKind: data.errorKind,
-          rawText: raw,
+          rawText: activeStream?.rawStreamed ?? '',
           currentLevel: chatGate?.level,
           recoveryUsed: opts.gateRecoveryUsed === true || activeStream?.stopStringsHit === true,
         })
@@ -1078,6 +1109,8 @@ export async function streamAIResponse(
     requestId,
     aiMessageId,
     accumulated: '',
+    rawStreamed: '',
+    prefill: builtContext.appliedPrefill ?? '',
     flushTimer: null,
     unbindChunk,
     unbindDone,
@@ -1110,6 +1143,7 @@ export async function streamAIResponse(
     frequencyPenalty: preset?.frequencyPenalty ?? 0,
     presencePenalty: preset?.presencePenalty ?? 0,
     stream: settings.streamOutput,
+    promptCaching: settings.promptCachingEnabled !== false,
     instructTemplate,
     // 阶段0观测元数据：随请求透传，供主进程记录篇幅模式与生成类型（不影响请求行为）
     observability: {

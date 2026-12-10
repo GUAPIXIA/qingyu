@@ -3,13 +3,18 @@ import {
   Brain,
   Image as ImageIcon,
   Languages,
+  LayoutTemplate,
   MessageSquareText,
+  ShieldCheck,
   Sliders,
+  X,
 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { Toggle, SectionCard } from '../../components/common/SettingsShared'
-import type { NarrativeMode, Settings } from '../../../shared/types'
+import type { FrontendCardSettings, NarrativeMode, Settings } from '../../../shared/types'
 import { NARRATIVE_MODE_OPTIONS, resolveNarrativeMode } from '../../../shared/narrativeMode'
+import { resolveFrontendCardSettings } from '../../../shared/defaults'
+import { useCharacterStore } from '../../store/useCharacterStore'
 
 interface BehaviorSectionProps {
   settings: Settings
@@ -66,6 +71,24 @@ function ToggleSetting({
 export function BehaviorSection({ settings, updateSettings }: BehaviorSectionProps) {
   const narrativeMode = resolveNarrativeMode(settings.defaultNarrativeMode)
   const blurStrength = settings.coverBlurStrength ?? 8
+  const frontendCards = resolveFrontendCardSettings(settings.frontendCards)
+  const trustedCharacterIds = settings.trustedWidgetCharacterIds ?? []
+  const characters = useCharacterStore((s) => s.characters)
+
+  const updateFrontendCards = (partial: Partial<FrontendCardSettings>) => {
+    updateSettings({
+      frontendCards: {
+        ...frontendCards,
+        ...partial,
+      },
+    })
+  }
+
+  const revokeTrustedCharacter = (charId: string) => {
+    updateSettings({
+      trustedWidgetCharacterIds: trustedCharacterIds.filter((id) => id !== charId),
+    })
+  }
 
   return (
     <SectionCard title="显示与行为" icon={<Sliders className="h-4 w-4" />} storageKey="behavior">
@@ -216,6 +239,110 @@ export function BehaviorSection({ settings, updateSettings }: BehaviorSectionPro
               <option value="Español">Español</option>
               <option value="Русский">Русский</option>
             </select>
+          </div>
+        </BehaviorGroup>
+      </div>
+
+      {/* 前端美化卡与动态状态面板（双轨安全渲染） */}
+      <div className="mt-4">
+        <BehaviorGroup
+          icon={<LayoutTemplate className="h-4 w-4" />}
+          title="前端美化卡与状态面板"
+          description="原生结构化动态状态卡零脚本自动渲染；社区 HTML/CSS 美化卡运行在零权限隔离沙箱中"
+        >
+          <ToggleSetting
+            label="原生动态状态面板"
+            description="自动解析 ```status / <status> 与行内状态语法，渲染主题适配的进度条、变化差值与快捷行动"
+            checked={frontendCards.nativeStatusCardEnabled}
+            onChange={(nativeStatusCardEnabled) => updateFrontendCards({ nativeStatusCardEnabled })}
+          />
+          <ToggleSetting
+            label="社区 HTML/CSS 前端美化卡"
+            description="在隔离沙箱中渲染消息内的 HTML/CSS 角色状态卡与精美排版块；含脚本卡片默认需按角色确认"
+            checked={frontendCards.htmlCardEnabled}
+            onChange={(htmlCardEnabled) => updateFrontendCards({ htmlCardEnabled })}
+          />
+          <ToggleSetting
+            label="允许已信任角色的交互脚本卡片"
+            description="关闭后所有 HTML 卡片仅允许以纯静态模式预览，禁止在沙箱内执行脚本"
+            checked={frontendCards.allowSandboxedScripts}
+            onChange={(allowSandboxedScripts) => updateFrontendCards({ allowSandboxedScripts })}
+          />
+          <ToggleSetting
+            label="允许前端卡加载网络图片"
+            description="默认仅允许本地内联 data: 图片以防止 IP / 像素追踪；开启后沙箱内允许加载 https 图片"
+            checked={frontendCards.allowRemoteImages}
+            onChange={(allowRemoteImages) => updateFrontendCards({ allowRemoteImages })}
+          />
+          <div className="flex items-center justify-between gap-5 py-3.5">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-tavern-text">活跃沙箱消息窗口</p>
+              <p className="mt-0.5 text-xs text-tavern-text-muted">
+                仅自动加载最近 N 条含前端美化卡的消息，更早的历史卡片自动折叠以节省内存（点击可展开）
+              </p>
+            </div>
+            <select
+              aria-label="活跃沙箱消息窗口"
+              value={frontendCards.maxActiveSandboxes}
+              onChange={(event) => updateFrontendCards({ maxActiveSandboxes: Number(event.target.value) })}
+              className="input w-24 shrink-0 px-2 py-1.5 text-sm"
+            >
+              {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
+                <option key={n} value={n}>{n} 条</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="py-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="inline-flex items-center gap-1.5 text-sm font-medium text-tavern-text">
+                  <ShieldCheck className="h-3.5 w-3.5 text-tavern-accent" />
+                  已信任脚本前端卡的角色
+                </p>
+                <p className="mt-0.5 text-xs text-tavern-text-muted">
+                  仅保存在本机设置中，不会随角色卡导入或导出传播
+                </p>
+              </div>
+              {trustedCharacterIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => updateSettings({ trustedWidgetCharacterIds: [] })}
+                  className="text-xs text-tavern-text-muted hover:text-tavern-danger transition-colors"
+                >
+                  全部撤销
+                </button>
+              )}
+            </div>
+            {trustedCharacterIds.length === 0 ? (
+              <p className="text-xs text-tavern-text-muted/80">
+                暂无已信任角色。首次遇到含交互脚本的社区卡片时，可在气泡内选择「仅本次运行」或「始终信任该角色」。
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {trustedCharacterIds.map((charId) => {
+                  const char = characters.find((c) => c.id === charId)
+                  const name = char?.name || charId
+                  return (
+                    <span
+                      key={charId}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-tavern-border-soft bg-tavern-bg-card px-2.5 py-1 text-xs text-tavern-text-soft"
+                    >
+                      <span>{name}</span>
+                      <button
+                        type="button"
+                        onClick={() => revokeTrustedCharacter(charId)}
+                        aria-label={`撤销信任 ${name}`}
+                        title={`撤销信任 ${name}`}
+                        className="rounded-full p-0.5 text-tavern-text-muted hover:bg-tavern-danger/15 hover:text-tavern-danger transition-colors"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  )
+                })}
+              </div>
+            )}
           </div>
         </BehaviorGroup>
       </div>

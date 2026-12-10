@@ -59,7 +59,7 @@ function makeCharacter(extensions: Record<string, unknown> | undefined, override
 function readRegexRules() {
   const p = join(TEST_DATA_DIR, 'config', 'regex', 'rules.json')
   if (!existsSync(p)) return []
-  return JSON.parse(readFileSync(p, 'utf-8')) as Array<{ name: string; pattern: string; scope: string; stage?: string; group?: string; enabled: boolean }>
+  return JSON.parse(readFileSync(p, 'utf-8')) as Array<{ name: string; pattern: string; replacement?: string; flags?: string; scope: string; stage?: string; group?: string; enabled: boolean; characterId?: string | null; minDepth?: number | null; maxDepth?: number | null; trimStrings?: string[] }>
 }
 
 function readQuickReplyStore() {
@@ -118,16 +118,27 @@ describe('importCardFrontendExtensions', () => {
     expect(rules[1].stage).toBe('markdown')
   })
 
-  it('跳过 promptOnly 与纯 input 的 markdownOnly（无对应阶段）', () => {
+  it('导入 promptOnly 为 prompt 阶段并保留深度窗口，跳过纯 input 的 markdownOnly', () => {
     const r = importCardFrontendExtensions(makeCharacter({
       regex_scripts: [
-        { scriptName: '仅提示词', findRegex: 'a', replaceString: 'b', promptOnly: true },
+        { scriptName: '仅提示词', findRegex: 'a', replaceString: 'b', promptOnly: true, minDepth: 2, maxDepth: 8 },
         { scriptName: 'input渲染', findRegex: 'c', replaceString: 'd', markdownOnly: true, placement: ['user_input'] },
       ],
     }))
-    expect(r.regexCount).toBe(0)
-    expect(r.skipped).toHaveLength(2)
-    expect(readRegexRules()).toHaveLength(0)
+    expect(r.regexCount).toBe(1)
+    expect(r.skipped).toEqual(['正则「input渲染」'])
+    const rules = readRegexRules()
+    expect(rules).toHaveLength(1)
+    expect(rules[0]).toMatchObject({
+      name: '仅提示词',
+      pattern: 'a',
+      replacement: 'b',
+      stage: 'prompt',
+      scope: 'both',
+      minDepth: 2,
+      maxDepth: 8,
+      characterId: 'char-1',
+    })
   })
 
   it('导入官方 quick_replies：text 与 command 动作', () => {
@@ -161,14 +172,60 @@ describe('importCardFrontendExtensions', () => {
     expect(readQuickReplyStore().byCharacter['char-1']).toHaveLength(1)
   })
 
-  it('多张卡的正则互不冲突（按 pattern+scope 幂等）', () => {
+  it('多张卡的正则按 characterId 独立隔离，互不覆盖', () => {
     importCardFrontendExtensions(makeCharacter({ regex_scripts: [{ scriptName: 'A', findRegex: 'x', replaceString: '1' }] }))
     const c2 = makeCharacter({ regex_scripts: [{ scriptName: 'B', findRegex: 'x', replaceString: '2' }] })
     c2.id = 'char-2'
     importCardFrontendExtensions(c2)
-    expect(readRegexRules()).toHaveLength(1) // 相同 pattern+scope 视为已导入
+    const rules = readRegexRules()
+    expect(rules).toHaveLength(2)
+    expect(rules.find((r) => r.characterId === 'char-1')?.replacement).toBe('1')
+    expect(rules.find((r) => r.characterId === 'char-2')?.replacement).toBe('2')
   })
 
+  it('兼容 ST 数字 placement（1/2）、/pattern/gsi 字面量解包与 minDepth/trimStrings', () => {
+    const r = importCardFrontendExtensions(makeCharacter({
+      regex_scripts: [
+        {
+          scriptName: '界面美化',
+          findRegex: '/<panel>([\\s\\S]*?)<\\/panel>/gsi',
+          replaceString: '```html\n<div>$1</div>\n```',
+          placement: [2],
+          markdownOnly: true,
+          minDepth: 0,
+          maxDepth: 5,
+          trimStrings: ['\n'],
+        },
+        {
+          scriptName: '输入规则',
+          findRegex: '/foo/i',
+          replaceString: 'bar',
+          placement: [1],
+          markdownOnly: false,
+        },
+      ],
+    }))
+    expect(r.regexCount).toBe(2)
+    const rules = readRegexRules()
+    expect(rules[0]).toMatchObject({
+      name: '界面美化',
+      pattern: '<panel>([\\s\\S]*?)<\\/panel>',
+      flags: 'gsi',
+      scope: 'output',
+      stage: 'markdown',
+      characterId: 'char-1',
+      minDepth: 0,
+      maxDepth: 5,
+      trimStrings: ['\n'],
+    })
+    expect(rules[1]).toMatchObject({
+      pattern: 'foo',
+      flags: 'i',
+      scope: 'input',
+      stage: 'text',
+      characterId: 'char-1',
+    })
+  })
   it('损坏的既有存储不阻断导入', () => {
     mkdirSync(join(TEST_DATA_DIR, 'config', 'regex'), { recursive: true })
     writeFileSync(join(TEST_DATA_DIR, 'config', 'regex', 'rules.json'), '{{{ 损坏 JSON', 'utf-8')

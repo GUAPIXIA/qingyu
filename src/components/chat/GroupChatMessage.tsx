@@ -1,7 +1,7 @@
 import { useGroupChatStore } from '../../store/useGroupChatStore'
 import { resolveGroupUserContext } from '../../features/group-chat/groupUserContext'
 import { matchesFeatureSource, groupFeatureScope } from '../../../shared/featureSource'
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useRef, useEffect } from 'react'
 import { charAssetUrl } from '../../utils/asset'
 import { useCharacterStore } from '../../store/useCharacterStore'
 import { useSettingsStore } from '../../store/useSettingsStore'
@@ -10,12 +10,14 @@ import { cn } from '../../lib/utils'
 import { formatTime } from '../../utils/format'
 import { getDisplayName, replaceVariables } from '../../../shared/chat-core/variables'
 import { extractThought } from '../../../shared/chat-core/messagePostProcess'
-import { X, Edit2, RefreshCw, Languages, Check, Reply, Loader2, Globe2, Sparkles } from 'lucide-react'
-import type { GroupMessage } from '../../../shared/types'
+import { X, Edit2, RefreshCw, Languages, Check, Reply, Loader2, Globe2, Sparkles, GitBranch } from 'lucide-react'
+import type { GroupMessage, RegexRule } from '../../../shared/types'
+import type { LinkedMessageBranch } from '../../../shared/chat-core/branchTree'
 import { resolveMessageSpeakerKind } from '../../../shared/messageIdentity'
 import { shouldDisplayGenerationNotice } from '../../../shared/generationNotice'
 import { DialogueDirectionCard } from './DialogueDirectionCard'
 import { RoleplayContentRenderer } from './RoleplayContentRenderer'
+import type { StructuredStatusCard } from '../../../shared/chat-core/statusWidget'
 
 interface GroupChatMessageProps {
   message: GroupMessage
@@ -28,6 +30,13 @@ interface GroupChatMessageProps {
   onRegenerate?: () => void
   onTranslate?: () => void
   onReply?: () => void
+  onFork?: () => void
+  /** 从该楼层分叉出去或同分叉点的关联分支列表 */
+  linkedBranches?: LinkedMessageBranch[]
+  onSwitchBranch?: (sessionId: string) => void
+  onOpenBranchTree?: () => void
+  /** 刚通过分支树跳转定位的高亮状态 */
+  isHighlighted?: boolean
   isLast?: boolean
   /** 当前消息是否是最新可操作的方向消息；未传时兼容旧调用，沿用 isLast。 */
   canRegenerateDirections?: boolean
@@ -36,6 +45,14 @@ interface GroupChatMessageProps {
   dialogueDirectionsEnabled?: boolean
   onRegenerateDirections?: () => void | Promise<void>
   directionsError?: string | null
+  /** K4：当前消息是否允许自动挂载 live 沙箱 iframe */
+  allowAutoMountSandbox?: boolean
+  /** 上一轮状态卡（用于计算数值变化 delta） */
+  prevStatusCard?: StructuredStatusCard | null
+  /** 展示层非破坏性正则（发言角色级 + 全局） */
+  displayRegexRules?: ReadonlyArray<RegexRule>
+  /** 消息距对话末尾深度（0 = 最新） */
+  messageDepth?: number
 }
 
 export const GroupChatMessage = React.memo(function GroupChatMessage({
@@ -48,12 +65,21 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
   onRegenerate,
   onTranslate,
   onReply,
+  onFork,
+  linkedBranches,
+  onSwitchBranch,
+  onOpenBranchTree,
+  isHighlighted = false,
   isLast,
   canRegenerateDirections,
   canGenerateDirections,
   dialogueDirectionsEnabled,
   onRegenerateDirections,
   directionsError,
+  allowAutoMountSandbox = true,
+  prevStatusCard = null,
+  displayRegexRules,
+  messageDepth,
 }: GroupChatMessageProps) {
   // P-6 修复：字段级选择器订阅
   const characters = useCharacterStore((s) => s.characters)
@@ -65,6 +91,19 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
   const [editDraft, setEditDraft] = useState('')
   const [imgErrors, setImgErrors] = useState<Set<number>>(new Set())
   const [generatingDirections, setGeneratingDirections] = useState(false)
+  const [branchMenuOpen, setBranchMenuOpen] = useState(false)
+  const branchMenuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!branchMenuOpen) return
+    const handleOutside = (e: MouseEvent) => {
+      if (branchMenuRef.current && !branchMenuRef.current.contains(e.target as Node)) {
+        setBranchMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [branchMenuOpen])
 
   const directionsValid = useGroupChatStore(s => !message.dialogueDirectionsSource || matchesFeatureSource(message.dialogueDirectionsSource, s.messages, s.sessions.find(session => session.id === s.currentSessionId), s.currentGroup && groupFeatureScope(s.currentGroup)))
   const isUser = message.characterId === '__user__'
@@ -171,7 +210,7 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
     setEditDraft('')
   }
 
-  const hasActions = onDelete || onEdit || onRegenerate || onTranslate || onReply
+  const hasActions = onDelete || onEdit || onRegenerate || onTranslate || onReply || onFork
 
   return (
     <div className="px-4 group" style={{ marginBottom: `${settings.messageSpacing}px` }}>
@@ -229,6 +268,7 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
           {/* 气泡本体 */}
           <div className={cn(
             'msg-bubble max-w-full px-5 py-3.5 text-sm leading-relaxed break-words relative group/bubble',
+            isHighlighted && 'ring-2 ring-tavern-accent ring-offset-2 ring-offset-tavern-bg transition-shadow',
             isUser && 'w-fit',
             settings.bubbleStyle === 'round' && 'rounded-2xl',
             settings.bubbleStyle === 'standard' && 'rounded-lg',
@@ -305,6 +345,13 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
                 contentRenderMode={message.contentRenderMode}
                 isStreaming={isStreaming}
                 mentionNames={mentionNames}
+                enableWidgets={!isUser && !isFree}
+                characterId={isUser || isFree ? null : (character?.id ?? message.characterId)}
+                draftScope="group"
+                allowAutoMountSandbox={allowAutoMountSandbox}
+                prevStatusCard={prevStatusCard}
+                displayRegexRules={displayRegexRules}
+                messageDepth={messageDepth}
               />
 
               {/* S3：生成失败/截断提示（对齐 MessageBubble；短波只展示不做重试） */}
@@ -396,6 +443,15 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
                   <RefreshCw className="w-3 h-3" />
                 </button>
               )}
+              {onFork && (
+                <button
+                  onClick={onFork}
+                  className="p-0.5 rounded text-tavern-text-muted hover:text-tavern-accent"
+                  title="从此处分支"
+                >
+                  <GitBranch className="w-3 h-3" />
+                </button>
+              )}
               {onDelete && (
                 <button
                   onClick={onDelete}
@@ -405,6 +461,69 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
                   <X className="w-3 h-3" />
                 </button>
               )}
+            </div>
+          )}
+
+          {/* 气泡内分支切换胶囊（对齐单聊 MessageBubble） */}
+          {linkedBranches && linkedBranches.length > 0 && !isStreaming && (
+            <div className={cn('mt-2 flex flex-wrap items-center gap-1.5', isUser && 'justify-end')}>
+              <div className="relative" ref={branchMenuRef}>
+                  <button
+                    type="button"
+                    onClick={() => setBranchMenuOpen((v) => !v)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-tavern-bg-soft text-tavern-text-soft border border-tavern-border-soft hover:border-tavern-accent/45 hover:text-tavern-accent transition-colors"
+                    title="查看或切换该楼层的剧情分支"
+                  >
+                    <GitBranch className="w-3 h-3" />
+                    <span>{linkedBranches.length} 个分支</span>
+                  </button>
+
+                  {branchMenuOpen && (
+                    <div
+                      className={cn(
+                        'absolute bottom-full mb-1.5 z-30 w-56 rounded-xl border border-tavern-border bg-tavern-bg-card shadow-xl py-1 text-left',
+                        isUser ? 'right-0' : 'left-0',
+                      )}
+                    >
+                      <div className="px-2.5 py-1 text-[10px] font-medium text-tavern-text-muted border-b border-tavern-border-soft">
+                        此楼层关联分支
+                      </div>
+                      <div className="max-h-44 overflow-y-auto py-0.5">
+                        {linkedBranches.map((item) => (
+                          <button
+                            key={item.session.id}
+                            type="button"
+                            onClick={() => {
+                              setBranchMenuOpen(false)
+                              onSwitchBranch?.(item.session.id)
+                            }}
+                            className="w-full px-2.5 py-1.5 text-xs text-tavern-text hover:bg-tavern-bg-hover flex items-center justify-between gap-2 transition-colors"
+                          >
+                            <span className="truncate font-medium">{item.session.title}</span>
+                            <span className="shrink-0 text-[10px] text-tavern-text-muted tabular-nums">
+                              {item.session.messageCount} 楼
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                      {onOpenBranchTree && (
+                        <div className="border-t border-tavern-border-soft pt-1 px-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBranchMenuOpen(false)
+                              onOpenBranchTree()
+                            }}
+                            className="w-full px-2 py-1 rounded-lg text-[11px] font-medium text-tavern-accent hover:bg-tavern-accent/10 flex items-center gap-1.5 transition-colors"
+                          >
+                            <GitBranch className="w-3 h-3" />
+                            <span>打开剧情分支树</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+              </div>
             </div>
           )}
 

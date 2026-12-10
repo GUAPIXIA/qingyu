@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { X, Sliders, BookOpen, Cpu, Gauge, Hash, Sparkles, Search, ChevronDown, Lock, RefreshCw, Info, Plug, Loader2, CheckCircle2, XCircle, MessageSquare, ArrowDownToLine, Eye, Image as ImageIcon, Images, Download, Trash2, Users } from 'lucide-react'
+import { X, Sliders, BookOpen, Cpu, Gauge, Hash, Sparkles, Search, ChevronDown, Lock, RefreshCw, Info, Plug, Loader2, CheckCircle2, XCircle, MessageSquare, ArrowDownToLine, Eye, Image as ImageIcon, Images, Download, Trash2, Users, Layers, GitBranch } from 'lucide-react'
 import type { Preset, Lorebook, GroupChat, ResponseLengthMode } from '../../../shared/types'
+import { isModularPreset } from '../../../shared/chat-core/promptComposer'
 import { useChatStore } from '../../store/useChatStore'
 import { useSettingsStore } from '../../store/useSettingsStore'
 import { useCharacterStore } from '../../store/useCharacterStore'
@@ -23,16 +24,19 @@ interface QuickSettingsPanelProps {
   onShowBgPanel: () => void
   onExport: () => void
   onClearConfirm: () => void
+  /** 打开剧情分支树（单聊可用） */
+  onOpenBranchTree?: () => void
   /** 传入时切换为群聊模式，复用单聊快捷设置并写回群聊级预设/世界书/节奏。 */
   group?: GroupChat
   onSaveGroup?: (group: GroupChat) => void | Promise<void>
   /** 会话级“下一步方向”开关（单聊/群聊由页面注入当前值与 setter）。 */
   dialogueDirectionsEnabled?: boolean
   onSetDialogueDirections?: (enabled: boolean) => void | Promise<void>
+  /** 预设在快捷面板中修改条目开关后回调（供群聊页刷新本地预设缓存） */
+  onPresetUpdated?: (preset: Preset) => void
 }
 
 const QUICK_BUTTON_ICON_CLASS = 'w-4 h-4 shrink-0'
-const QUICK_BUTTON_ICON_BADGE_CLASS = 'grid h-8 w-8 place-items-center rounded-lg border shrink-0'
 
 export function QuickSettingsPanel({
   open,
@@ -42,10 +46,12 @@ export function QuickSettingsPanel({
   onShowBgPanel,
   onExport,
   onClearConfirm,
+  onOpenBranchTree,
   group,
   onSaveGroup,
   dialogueDirectionsEnabled,
   onSetDialogueDirections,
+  onPresetUpdated,
 }: QuickSettingsPanelProps) {
   // P-6 修复：字段级选择器订阅
   const chatActivePresetId = useChatStore((s) => s.activePresetId)
@@ -64,6 +70,7 @@ export function QuickSettingsPanel({
   const [lorebooks, setLorebooks] = useState<Lorebook[]>([])
   const [lorebookExpanded, setLorebookExpanded] = useState(false)
   const [lorebookSearch, setLorebookSearch] = useState('')
+  const [presetEntriesExpanded, setPresetEntriesExpanded] = useState(false)
   // 模型列表
   const [modelList, setModelList] = useState<string[]>([])
   const [modelListLoading, setModelListLoading] = useState(false)
@@ -74,6 +81,33 @@ export function QuickSettingsPanel({
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null)
   const activePreset = presets.find((p) => p.id === activePresetId)
+  const quickToggleEntries = useMemo(() => {
+    if (!isModularPreset(activePreset)) return []
+    const statics = activePreset.promptEntries.filter((e) => !e.marker)
+    const starred = statics.filter((e) => e.quickToggle)
+    return starred.length > 0 ? starred : statics.slice(0, 10)
+  }, [activePreset])
+
+  const handleTogglePresetEntry = async (entryId: string) => {
+    if (!activePreset || !isModularPreset(activePreset)) return
+    const nextEntries = activePreset.promptEntries.map((e) =>
+      e.id === entryId ? { ...e, enabled: !e.enabled } : e,
+    )
+    const nextPreset: Preset = { ...activePreset, promptEntries: nextEntries }
+    try {
+      const saved = await window.api.preset.save(nextPreset)
+      setPresets((prev) => {
+        const exists = prev.some((p) => p.id === saved.id)
+        return exists ? prev.map((p) => (p.id === saved.id ? saved : p)) : [...prev, saved]
+      })
+      if (saved.id !== activePreset.id) {
+        changeActivePreset(saved.id)
+      }
+      onPresetUpdated?.(saved)
+    } catch (e) {
+      logError('QuickSettings:togglePresetEntry', e)
+    }
+  }
   const outputBudgetPreview = useMemo(() => {
     const profile = settings.connectionProfiles.find((item) => item.id === settings.activeProfileId)
     const model = settings.activeModel || profile?.model || 'gpt-4o-mini'
@@ -248,13 +282,13 @@ export function QuickSettingsPanel({
       {/* 遮罩 */}
       {open && <div className="fixed inset-0 z-30" onClick={onClose} />}
 
-      {/* 面板 */}
+      {/* 面板：使用 inset-y-0 贴合主容器高度（避免 .route-enter transform 容器下 height:100vh 叠加 30px 标题栏导致底部被裁切无法滚到底） */}
       <div className={cn(
-        'quick-settings-panel fixed right-0 top-0 w-[360px] bg-tavern-bg-card border-l border-tavern-border z-40 transition-transform duration-300 overflow-y-auto',
+        'quick-settings-panel fixed right-0 inset-y-0 w-[360px] max-w-full bg-tavern-bg-card border-l border-tavern-border z-40 transition-transform duration-300 flex flex-col overflow-hidden',
         open ? 'translate-x-0' : 'translate-x-full'
-      )} style={{ top: 0, height: '100vh' }}>
+      )}>
         {/* 头部 */}
-        <div className="flex items-center justify-between px-5 h-14 border-b border-tavern-border-soft sticky top-0 bg-tavern-bg-card border-b border-tavern-border-soft sticky top-0 backdrop-blur z-10">
+        <div className="shrink-0 flex items-center justify-between px-5 h-14 border-b border-tavern-border-soft bg-tavern-bg-card/95 backdrop-blur z-10">
           <h3 className="font-display font-bold flex items-center gap-2 text-[15px]">
             <Sliders className="w-4 h-4 text-tavern-accent" />
             {isGroup ? '群聊快捷设置' : '快捷设置'}
@@ -264,7 +298,7 @@ export function QuickSettingsPanel({
           </QuickIconButton>
         </div>
 
-        <div className="p-5 space-y-6">
+        <div className="flex-1 min-h-0 overflow-y-auto p-5 pb-10 space-y-6">
 
           {/* ===== 模型 ===== */}
           <Section icon={Cpu} title="模型">
@@ -399,6 +433,43 @@ export function QuickSettingsPanel({
                     ? RESPONSE_LENGTH_LABELS[activePreset.responseLengthHint]
                     : '跟随默认'}
                 />
+              </div>
+            )}
+            {activePreset && quickToggleEntries.length > 0 && (
+              <div className="mt-2.5 rounded-lg border border-tavern-border-soft bg-tavern-bg-soft/60">
+                <button
+                  type="button"
+                  onClick={() => setPresetEntriesExpanded((v) => !v)}
+                  className="w-full flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-tavern-text-soft hover:text-tavern-accent transition-colors"
+                >
+                  <Layers className="w-3.5 h-3.5 text-tavern-accent shrink-0" />
+                  <span>预设条目快捷开关</span>
+                  <span className="ml-auto text-[11px] text-tavern-text-muted">
+                    {quickToggleEntries.filter((e) => e.enabled).length}/{quickToggleEntries.length}
+                  </span>
+                  <ChevronDown className={cn('w-3 h-3 shrink-0 text-tavern-text-muted transition-transform', presetEntriesExpanded && 'rotate-180')} />
+                </button>
+                {presetEntriesExpanded && (
+                  <div className="px-2 pb-2 space-y-1 max-h-44 overflow-y-auto">
+                    {quickToggleEntries.map((entry) => (
+                      <label
+                        key={entry.id}
+                        className="flex items-center gap-2 px-1.5 py-1 rounded hover:bg-tavern-bg-hover cursor-pointer text-xs text-tavern-text-soft"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={entry.enabled}
+                          onChange={() => void handleTogglePresetEntry(entry.id)}
+                          className="shrink-0"
+                        />
+                        <span className="truncate flex-1">{entry.name}</span>
+                        {entry.injectionPosition === 'in_chat' && (
+                          <span className="text-[10px] text-amber-500 shrink-0">@{entry.injectionDepth ?? 4}</span>
+                        )}
+                      </label>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </Section>
@@ -680,43 +751,53 @@ export function QuickSettingsPanel({
 
           {/* ===== 对话操作 ===== */}
           <Section icon={MessageSquare} title="对话操作">
-            <div className="rounded-xl border border-tavern-border-soft bg-tavern-bg-soft p-2.5 space-y-2.5">
-              <div className="flex items-center gap-2 pb-2 border-b border-tavern-border-soft">
-                <span className={cn(QUICK_BUTTON_ICON_BADGE_CLASS, 'border-tavern-accent-soft bg-tavern-accent-soft text-tavern-accent')}>
-                  <ArrowDownToLine className={QUICK_BUTTON_ICON_CLASS} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-medium text-tavern-text-soft">自动滚动</p>
-                  <p className="text-[10px] text-tavern-text-muted">生成时跟随最新消息</p>
+            <div className="space-y-2.5">
+              <div className="rounded-xl border border-tavern-border-soft bg-tavern-bg-soft p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <ArrowDownToLine className="w-4 h-4 shrink-0 text-tavern-text-muted" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-tavern-text-soft leading-tight">自动滚动</p>
+                      <p className="text-[11px] text-tavern-text-muted leading-tight mt-0.5">生成时跟随最新消息</p>
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    label="自动滚动"
+                    checked={settings.autoScroll}
+                    onChange={(value) => updateSettings({ autoScroll: value })}
+                  />
                 </div>
-                <ToggleSwitch
-                  label="自动滚动"
-                  checked={settings.autoScroll}
-                  onChange={(value) => updateSettings({ autoScroll: value })}
-                />
               </div>
 
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-2 gap-2">
+                {onOpenBranchTree && (
+                  <ActionButton
+                    icon={GitBranch}
+                    label="剧情分支树"
+                    className="col-span-2"
+                    onClick={() => openConversationTool(onOpenBranchTree)}
+                  />
+                )}
                 <ActionButton icon={Eye} label="查看上下文" onClick={() => openConversationTool(onShowContextViewer)} />
                 <ActionButton icon={isGroup ? Users : ImageIcon} label={isGroup ? '群聊管理' : '聊天背景'} onClick={() => openConversationTool(onShowBgPanel)} />
                 <ActionButton icon={Download} label="导出对话" onClick={() => openConversationTool(onExport)} />
                 <ActionButton danger icon={Trash2} label="清空对话" onClick={() => openConversationTool(onClearConfirm)} />
               </div>
 
-              <div className="pt-2 border-t border-tavern-border-soft">
+              <div className="rounded-xl border border-tavern-border-soft bg-tavern-bg-soft p-2.5">
                 <div className="flex items-center justify-between mb-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium text-tavern-text-soft">
                     <Images className="w-3.5 h-3.5 text-tavern-text-muted" />
                     生图历史
                   </span>
                   {generatedImages.length > 0 && (
-                    <span className="text-[10px] tabular-nums text-tavern-text-muted">最近 {generatedImages.length} 张</span>
+                    <span className="text-[11px] tabular-nums text-tavern-text-muted">最近 {generatedImages.length} 张</span>
                   )}
                 </div>
                 {generatedImages.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-tavern-border-soft px-3 py-4 text-center text-[11px] text-tavern-text-muted">
+                  <p className="py-2 text-center text-xs text-tavern-text-muted">
                     暂无生图记录
-                  </div>
+                  </p>
                 ) : (
                   <div className="grid grid-cols-4 gap-1.5">
                     {generatedImages.map((image, index) => (
@@ -783,6 +864,7 @@ export function QuickSettingsPanel({
                 </select>
                 <HintIcon
                   align="right"
+                  placement="top"
                   hint={
                     <>
                       <p>
@@ -815,6 +897,7 @@ export function QuickSettingsPanel({
                 {/* 示例对话作用提示：ⓘ 点击弹出 */}
                 <HintIcon
                   align="right"
+                  placement="top"
                   hint={
                     <>
                       <p>
@@ -879,11 +962,12 @@ function QuickIconButton({
   )
 }
 
-function ActionButton({ icon: Icon, label, onClick, danger = false }: {
+function ActionButton({ icon: Icon, label, onClick, danger = false, className }: {
   icon: React.ElementType
   label: string
   onClick: () => void
   danger?: boolean
+  className?: string
 }) {
   return (
     <button
@@ -891,20 +975,14 @@ function ActionButton({ icon: Icon, label, onClick, danger = false }: {
       aria-label={label}
       onClick={onClick}
       className={cn(
-        'flex items-center gap-2.5 min-w-0 px-3 py-2.5 rounded-xl border text-left text-[13px] transition-colors',
+        'flex items-center gap-2 min-w-0 px-3 py-2.5 rounded-xl border text-left text-[13px] transition-colors',
         danger
-          ? 'border-[color-mix(in_srgb,var(--tavern-danger)_25%,transparent)] text-tavern-danger hover:bg-[color-mix(in_srgb,var(--tavern-danger)_12%,transparent)]'
-          : 'border-tavern-border-soft bg-tavern-bg-card text-tavern-text-soft hover:border-[color-mix(in_srgb,var(--color-accent)_40%,transparent)] hover:text-tavern-accent',
+          ? 'border-[color-mix(in_srgb,var(--tavern-danger)_24%,transparent)] bg-[color-mix(in_srgb,var(--tavern-danger)_7%,transparent)] text-tavern-danger hover:bg-[color-mix(in_srgb,var(--tavern-danger)_13%,transparent)]'
+          : 'border-tavern-border-soft bg-tavern-bg-soft text-tavern-text-soft hover:border-[color-mix(in_srgb,var(--color-accent)_40%,transparent)] hover:text-tavern-accent',
+        className,
       )}
     >
-      <span className={cn(
-        QUICK_BUTTON_ICON_BADGE_CLASS,
-        danger
-          ? 'border-[color-mix(in_srgb,var(--tavern-danger)_18%,transparent)] bg-[color-mix(in_srgb,var(--tavern-danger)_10%,transparent)] text-tavern-danger'
-          : 'border-tavern-border-soft bg-tavern-bg-soft text-tavern-text-muted',
-      )}>
-        <Icon className={QUICK_BUTTON_ICON_CLASS} />
-      </span>
+      <Icon className={cn(QUICK_BUTTON_ICON_CLASS, danger ? 'text-tavern-danger' : 'text-tavern-text-muted')} />
       <span className="truncate">{label}</span>
     </button>
   )
@@ -968,7 +1046,15 @@ function ParamChip({ label, value }: { label: string; value: number | string | u
 /** ⓘ 点击弹出提示（说明气泡）
  * 关闭机制：document 级点击监听（不依赖 fixed 遮罩，规避面板 transform 导致 fixed 定位失效的问题）
  */
-function HintIcon({ hint, align = 'left' }: { hint: React.ReactNode; align?: 'left' | 'right' }) {
+function HintIcon({
+  hint,
+  align = 'left',
+  placement = 'bottom',
+}: {
+  hint: React.ReactNode
+  align?: 'left' | 'right'
+  placement?: 'top' | 'bottom'
+}) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLSpanElement>(null)
 
@@ -995,7 +1081,8 @@ function HintIcon({ hint, align = 'left' }: { hint: React.ReactNode; align?: 'le
       </QuickIconButton>
       {open && (
         <div className={cn(
-          'absolute top-full mt-1 w-60 p-3 rounded-lg bg-tavern-bg-card border border-tavern-border shadow-xl z-50 text-xs leading-relaxed text-tavern-text-muted',
+          'absolute w-60 p-3 rounded-lg bg-tavern-bg-card border border-tavern-border shadow-xl z-50 text-xs leading-relaxed text-tavern-text-muted',
+          placement === 'top' ? 'bottom-full mb-1' : 'top-full mt-1',
           align === 'right' ? 'right-0' : 'left-0',
         )}>
           {hint}

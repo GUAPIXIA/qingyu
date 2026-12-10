@@ -15,7 +15,8 @@ import { DIRS, withFileLock } from '../../services/storage'
 import { notifyChatSpatialSourceChanged, prepareChatSessionDeletion } from '../../services/chatLifecycle'
 import { createLogger } from '../../services/logger'
 import { commitThroughDomain } from '../../domain/syncDomainService'
-import type { ChatSession, MemoryFactRecord, SessionPreview } from '../../../shared/types'
+import { isBranchColor, sanitizeBranchPreview } from '../../../shared/chat-core/branchTree'
+import type { BranchColor, ChatSession, MemoryFactRecord, Message, SessionCheckpoint, SessionPreview } from '../../../shared/types'
 import {
   cleanSessionUpdates,
   computeMessageMetaCached,
@@ -29,11 +30,13 @@ import {
   loadSessions,
   mergeSessionUpdates,
   messagesCacheInvalidate,
+  messagesCacheSet,
   migrateOldData,
   readMessages,
   saveSessions,
   withSessionFileLock,
   withSessionsLock,
+  writeMessages,
 } from './chatRepository'
 
 const log = createLogger('chat')
@@ -106,7 +109,197 @@ export async function createSession(
   })
 }
 
-export async function deleteSession(characterId: string, sessionId: string): Promise<void> {
+export interface ForkSessionOptions {
+  /** 可选自定义新分支标题；缺省基于源标题自动编号 */
+  title?: string
+  /** 可选分支备注 */
+  branchNote?: string
+  /** 可选分支色标 */
+  branchColor?: BranchColor
+  /** K2 记忆继承策略：'auto'（默认，仅分叉点 >= memoryLastMessageId 时继承，防剧透未来记忆）| 'inherit' | 'clear' */
+  memoryPolicy?: 'auto' | 'inherit' | 'clear'
+}
+
+export interface ForkSessionResult {
+  session: ChatSession
+  messages: Message[]
+  /** K2：因分叉点早于长记忆覆盖进度而自动清空了新分支长记忆 */
+  memoryClearedDueToRewind?: boolean
+}
+
+function buildAutoBranchTitle(sourceTitle: string, existingSessions: ReadonlyArray<ChatSession>): string {
+  const base = sourceTitle.replace(/\s*·\s*分支(?:\s*\d+)?$/, '').trim() || '对话'
+  const existingTitles = new Set(existingSessions.map((s) => s.title))
+  const first = `${base} · 分支`
+  if (!existingTitles.has(first)) return first
+  let seq = 2
+  while (existingTitles.has(`${base} · 分支 ${seq}`)) seq++
+  return `${base} · 分支 ${seq}`
+}
+
+/**
+ * 原子创建剧情分支：
+ * - 在源消息文件锁 + sessions 锁内一次性截断拷贝 0..branchIdx 消息；
+ * - 为每条复制消息分配干净新 ID，保留 `originMessageId` 并重映射 `replyToId`；
+ * - 继承父会话人设/世界书/叙事模式/篇幅/方向与记忆配置，并按 K2 防剧透策略决定是否继承长记忆摘要；
+ * - 记录完整血缘字段供可视化分支树与气泡分支胶囊使用。
+ */
+export async function forkSession(
+  characterId: string,
+  sourceSessionId: string,
+  branchMessageId: string,
+  opts?: ForkSessionOptions,
+): Promise<ForkSessionResult> {
+  return withSessionFileLock(characterId, sourceSessionId, () =>
+    withSessionsLock(characterId, () => {
+      const sessions = loadSessions(characterId)
+      const sourceSession = sessions.find((s) => s.id === sourceSessionId)
+      if (!sourceSession) throw new Error('源会话不存在')
+
+      const sourceMessages = readMessages(characterId, sourceSessionId)
+      const branchIdx = sourceMessages.findIndex((m) => m.id === branchMessageId)
+      if (branchIdx < 0) throw new Error('分叉消息不存在')
+
+      const now = Date.now()
+      const newSessionId = nanoid()
+      const slice = sourceMessages.slice(0, branchIdx + 1)
+
+      // 1. 预分配新消息 ID 并建立 oldId -> newId 映射表，供 replyToId / checkpoints / memoryLastMessageId 重映射
+      const idMap = new Map<string, string>()
+      for (const m of slice) {
+        idMap.set(m.id, nanoid())
+      }
+
+      const copiedMessages: Message[] = slice.map((m) => {
+        const nextId = idMap.get(m.id)!
+        const copy: Message = {
+          ...m,
+          id: nextId,
+          sessionId: newSessionId,
+          characterId,
+          isEditing: false,
+          originMessageId: m.originMessageId ?? m.id,
+        }
+        if (m.replyToId) {
+          const mappedReply = idMap.get(m.replyToId)
+          if (mappedReply) copy.replyToId = mappedReply
+          else delete copy.replyToId
+        }
+        // 新分支避免携带原会话的衍生方向/空间检查点归属
+        delete copy.dialogueDirections
+        delete copy.dialogueDirectionsGeneratedAt
+        delete copy.dialogueDirectionsSource
+        delete copy.spatialGenerationId
+        return copy
+      })
+
+      // 2. K2 长记忆防剧透继承判定
+      const policy = opts?.memoryPolicy ?? 'auto'
+      const hasAnyMemory = Boolean(
+        sourceSession.memory?.trim() ||
+        sourceSession.memoryCurrentState?.trim() ||
+        (sourceSession.memoryFacts && sourceSession.memoryFacts.length > 0),
+      )
+      let inheritMemory = false
+      let memoryClearedDueToRewind = false
+      if (hasAnyMemory) {
+        if (policy === 'inherit') {
+          inheritMemory = true
+        } else if (policy === 'clear') {
+          inheritMemory = false
+          memoryClearedDueToRewind = true
+        } else {
+          // auto：仅当 memoryLastMessageId 存在且处于 0..branchIdx 范围内时安全继承
+          const memIdx = sourceSession.memoryLastMessageId
+            ? sourceMessages.findIndex((m) => m.id === sourceSession.memoryLastMessageId)
+            : -1
+          if (memIdx >= 0 && memIdx <= branchIdx) {
+            inheritMemory = true
+          } else {
+            inheritMemory = false
+            memoryClearedDueToRewind = true
+          }
+        }
+      }
+
+      // 3. 保留位于 0..branchIdx 内的存档点并重映射 messageId
+      const inheritedCheckpoints: SessionCheckpoint[] = (sourceSession.checkpoints ?? [])
+        .filter((cp) => idMap.has(cp.messageId))
+        .map((cp) => ({
+          ...cp,
+          id: nanoid(),
+          messageId: idMap.get(cp.messageId)!,
+        }))
+
+      const branchMsg = sourceMessages[branchIdx]!
+      const title = opts?.title?.trim()
+        ? opts.title.trim().slice(0, 200)
+        : buildAutoBranchTitle(sourceSession.title, sessions)
+      const branchNote = opts?.branchNote?.trim() ? opts.branchNote.trim().slice(0, 120) : undefined
+      const branchColor = isBranchColor(opts?.branchColor) ? opts?.branchColor : undefined
+
+      const newSession: ChatSession = {
+        id: newSessionId,
+        characterId,
+        title,
+        createdAt: now,
+        updatedAt: now,
+        memoryEnabled: sourceSession.memoryEnabled,
+        memoryMode: sourceSession.memoryMode,
+        autoMemoryInterval: sourceSession.autoMemoryInterval,
+        memory: inheritMemory ? sourceSession.memory : '',
+        memoryCurrentState: inheritMemory ? sourceSession.memoryCurrentState : '',
+        memoryUpdatedAt: inheritMemory ? sourceSession.memoryUpdatedAt : 0,
+        ...(inheritMemory && sourceSession.memoryFacts ? { memoryFacts: sourceSession.memoryFacts } : {}),
+        ...(inheritMemory && sourceSession.memoryLastMessageId && idMap.has(sourceSession.memoryLastMessageId)
+          ? { memoryLastMessageId: idMap.get(sourceSession.memoryLastMessageId)! }
+          : { memoryLastMessageId: null }),
+        ...(inheritMemory && typeof sourceSession.memoryVersion === 'number'
+          ? { memoryVersion: sourceSession.memoryVersion }
+          : { memoryVersion: 0 }),
+        personaId: sourceSession.personaId,
+        ...(sourceSession.lorebookIds !== undefined ? { lorebookIds: [...sourceSession.lorebookIds] } : {}),
+        ...(sourceSession.narrativeMode !== undefined ? { narrativeMode: sourceSession.narrativeMode } : {}),
+        ...(sourceSession.responseLengthMode !== undefined ? { responseLengthMode: sourceSession.responseLengthMode } : {}),
+        ...(sourceSession.dialogueDirectionsEnabled !== undefined
+          ? { dialogueDirectionsEnabled: sourceSession.dialogueDirectionsEnabled }
+          : {}),
+        parentSessionId: sourceSession.id,
+        rootSessionId: sourceSession.rootSessionId ?? sourceSession.id,
+        branchFromMessageId: branchMsg.id,
+        branchFromOriginMessageId: branchMsg.originMessageId ?? branchMsg.id,
+        branchFromIndex: branchIdx + 1,
+        branchFromPreview: sanitizeBranchPreview(branchMsg.content, 60),
+        ...(branchNote ? { branchNote } : {}),
+        ...(branchColor ? { branchColor } : {}),
+        ...(inheritedCheckpoints.length > 0 ? { checkpoints: inheritedCheckpoints } : {}),
+      }
+
+      // 4. 原子提交新消息文件与 sessions.json（经 commitThroughDomain）
+      writeMessages(characterId, newSessionId, copiedMessages)
+      messagesCacheSet(characterId, newSessionId, copiedMessages)
+      sessions.push(newSession)
+      saveSessions(characterId, sessions)
+
+      log.info('分支会话已创建', {
+        characterId,
+        sourceSessionId,
+        newSessionId,
+        branchFromIndex: branchIdx + 1,
+        copiedCount: copiedMessages.length,
+        memoryClearedDueToRewind,
+      })
+
+      return {
+        session: newSession,
+        messages: copiedMessages,
+        ...(memoryClearedDueToRewind ? { memoryClearedDueToRewind: true } : {}),
+      }
+    }),
+  )
+}
+
+async function deleteSingleSessionFile(characterId: string, sessionId: string): Promise<void> {
   await prepareChatSessionDeletion({ characterId, sessionId })
   // R1 修复：删除消息文件前先获取消息文件锁（与 saveMessage/deleteMessage 锁序一致：
   // 消息锁 → sessions 锁），避免与并发写入竞态导致"删除后文件被重建/读到半删状态"
@@ -126,11 +319,88 @@ export async function deleteSession(characterId: string, sessionId: string): Pro
     // P-6：失效该会话的读取缓存
     messagesCacheInvalidate(characterId, sessionId)
   })
-  // 从 sessions.json 中移除
+}
+
+/** 收集目标会话的全部后代 ID（防环 BFS） */
+function collectDescendantSessionIds(sessions: ReadonlyArray<ChatSession>, rootId: string): string[] {
+  const childrenByParent = new Map<string, string[]>()
+  for (const s of sessions) {
+    if (!s.parentSessionId) continue
+    const list = childrenByParent.get(s.parentSessionId)
+    if (list) list.push(s.id)
+    else childrenByParent.set(s.parentSessionId, [s.id])
+  }
+  const visited = new Set<string>([rootId])
+  const queue = [rootId]
+  const descendants: string[] = []
+  while (queue.length > 0) {
+    const cur = queue.shift()!
+    for (const childId of childrenByParent.get(cur) ?? []) {
+      if (visited.has(childId)) continue
+      visited.add(childId)
+      descendants.push(childId)
+      queue.push(childId)
+    }
+  }
+  return descendants
+}
+
+/**
+ * 删除会话：
+ * - K4 默认安全策略（cascadeChildren=false）：只删当前会话，将其直接子分支自动重挂到祖先
+ *   （或当被删会话本身是根时，将每个直接子分支提升为独立根并更新其子树 rootSessionId），保留分叉点文字摘要；
+ * - cascadeChildren=true：级联清理整棵子树（叶先删，逐个写 tombstone）。
+ */
+export async function deleteSession(
+  characterId: string,
+  sessionId: string,
+  opts?: { cascadeChildren?: boolean },
+): Promise<void> {
+  if (opts?.cascadeChildren) {
+    const snapshot = await withSessionsLock(characterId, () => loadSessions(characterId))
+    const descendants = collectDescendantSessionIds(snapshot, sessionId)
+    // 叶子优先清理消息文件与空间绑定
+    const toDelete = [...descendants.reverse(), sessionId]
+    for (const id of toDelete) {
+      await deleteSingleSessionFile(characterId, id)
+    }
+    const deleteSet = new Set(toDelete)
+    return withSessionsLock(characterId, () => {
+      const remaining = loadSessions(characterId).filter((s) => !deleteSet.has(s.id))
+      saveSessions(characterId, remaining)
+      log.info('会话及子分支已级联删除', { characterId, sessionId, count: toDelete.length })
+    })
+  }
+
+  await deleteSingleSessionFile(characterId, sessionId)
+  // 从 sessions.json 中移除并重挂直接子分支，防止断树
   return withSessionsLock(characterId, () => {
-    const sessions = loadSessions(characterId).filter(s => s.id !== sessionId)
-    saveSessions(characterId, sessions)
-    log.info('会话已删除', { characterId, sessionId })
+    const all = loadSessions(characterId)
+    const target = all.find((s) => s.id === sessionId)
+    const newParentId = target?.parentSessionId ?? null
+    const remaining = all.filter((s) => s.id !== sessionId)
+
+    const promotedRoots: string[] = []
+    for (const s of remaining) {
+      if (s.parentSessionId === sessionId) {
+        s.parentSessionId = newParentId
+        if (!newParentId) {
+          s.rootSessionId = s.id
+          promotedRoots.push(s.id)
+        }
+      }
+    }
+    // 提升为新根的子分支，同步刷新其全部后代的 rootSessionId
+    for (const promotedRootId of promotedRoots) {
+      const subIds = collectDescendantSessionIds(remaining, promotedRootId)
+      const subSet = new Set(subIds)
+      for (const s of remaining) {
+        if (subSet.has(s.id)) s.rootSessionId = promotedRootId
+      }
+    }
+
+    saveSessions(characterId, remaining)
+    log.info('会话已删除', { characterId, sessionId, reparentedTo: newParentId })
   })
 }
 

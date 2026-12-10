@@ -22,6 +22,7 @@ import { onFeatureDataRestoring, isFeatureTaskCancelled } from '../../services/f
 import { matchesFeatureSource, type FeatureSource } from '../../../shared/featureSource'
 import { commitThroughDomain, type DomainWriteFile } from '../../domain/syncDomainService'
 import { messageEntityPayload, sessionEntityPayload } from './entityMapping'
+import { isBranchColor } from '../../../shared/chat-core/branchTree'
 import type { Message, ChatSession, Settings, Character, NarrativeMode } from '../../../shared/types'
 
 const log = createLogger('chat')
@@ -115,6 +116,15 @@ const UPDATE_SESSION_FIELDS = new Set([
   'dialogueDirectionsEnabled',
   'recentTriggeredIds',
   'lorebookCompressionCache',
+  'parentSessionId',
+  'rootSessionId',
+  'branchFromMessageId',
+  'branchFromOriginMessageId',
+  'branchFromIndex',
+  'branchFromPreview',
+  'branchNote',
+  'branchColor',
+  'checkpoints',
 ])
 
 export const SETTINGS_FILE = () => join(DIRS.config(), 'settings.json')
@@ -227,6 +237,22 @@ export function cleanSessionUpdates(updates: Partial<ChatSession>): Partial<Chat
     }
     if (key === 'dialogueDirectionsEnabled' && typeof value !== 'boolean') {
       throw new Error('参数无效：dialogueDirectionsEnabled')
+    }
+    if (key === 'branchNote') {
+      if (value !== undefined && value !== null && typeof value !== 'string') {
+        throw new Error('参数无效：branchNote')
+      }
+      if (typeof value === 'string' && value.length > 120) {
+        throw new Error('分支备注不能超过 120 字符')
+      }
+    }
+    if (key === 'branchColor' && value !== undefined && value !== null && !isBranchColor(value)) {
+      throw new Error('参数无效：branchColor')
+    }
+    if (key === 'checkpoints') {
+      if (!Array.isArray(value) || value.length > 50) {
+        throw new Error('参数无效：checkpoints')
+      }
     }
     ;(clean as Record<string, unknown>)[key] = value
   }

@@ -3,10 +3,13 @@ import { nanoid } from 'nanoid'
 import { Modal } from '../components/common/Modal'
 import { EmptyState } from '../components/common/EmptyState'
 import { ConfirmDialog } from '../components/common/ConfirmDialog'
-import { Sliders, SlidersHorizontal, Plus, Upload, Trash2, Shield, Copy, Download, Sparkles, Play, Loader2, Wand2, X } from 'lucide-react'
+import { Sliders, SlidersHorizontal, Plus, Upload, Trash2, Shield, Copy, Download, Sparkles, Play, Loader2, Wand2, X, Layers } from 'lucide-react'
 import { ChevronDown, ChevronRight } from 'lucide'
 import { MorphingIcon } from '../components/common/MorphingIcon'
 import { BUILTIN_TEMPLATE_NAMES } from '../../shared/chat-core/chatTemplates'
+import { upgradeFlatPresetToModular } from '../../shared/preset'
+import { PromptEntryList } from '../components/preset/PromptEntryList'
+import { PromptOrderPreviewModal } from '../components/preset/PromptOrderPreviewModal'
 import { cn } from '../lib/utils'
 import { parsePresetGeneration } from '../utils/presetGen'
 import { EditorAssistant } from '../store/editorAssistant'
@@ -38,8 +41,12 @@ const TEMPLATE_LABELS: Record<string, string> = {
 }
 
 /** 提示词体量用人话描述，避免默认路径暴露 Token 估算 */
-function describePromptBulk(preset: Pick<Preset, 'systemPrompt' | 'jailbreak'>): string {
-  const chars = (preset.systemPrompt?.length ?? 0) + (preset.jailbreak?.length ?? 0)
+function describePromptBulk(preset: Pick<Preset, 'systemPrompt' | 'jailbreak' | 'promptMode' | 'promptEntries' | 'assistantPrefill'>): string {
+  const chars = preset.promptMode === 'modular' && preset.promptEntries?.length
+    ? preset.promptEntries
+        .filter((e) => e.enabled && !e.marker)
+        .reduce((sum, e) => sum + e.content.length, 0) + (preset.assistantPrefill?.length ?? 0)
+    : (preset.systemPrompt?.length ?? 0) + (preset.jailbreak?.length ?? 0)
   if (chars === 0) return '空白'
   if (chars < 400) return '简短'
   if (chars < 1200) return '适中'
@@ -86,6 +93,7 @@ export function PresetsPage() {
   // AI 生成预设
   const [aiGenOpen, setAiGenOpen] = useState(false)
   const [presetAdvancedOpen, setPresetAdvancedOpen] = useState(false)
+  const [previewOrderOpen, setPreviewOrderOpen] = useState(false)
   const [aiGenDesc, setAiGenDesc] = useState('')
   const [aiGenBusy, setAiGenBusy] = useState(false)
   const [aiGenError, setAiGenError] = useState<string | null>(null)
@@ -145,6 +153,21 @@ export function PresetsPage() {
         return
       }
       loadPresets()
+      if (imported.sourceFormat === 'sillytavern' && imported.summary) {
+        const s = imported.summary
+        const parts: string[] = [
+          `已导入 SillyTavern 预设「${imported.preset.name}」`,
+          `启用 ${s.enabledEntries}/${s.totalEntries} 条`,
+        ]
+        if (s.inChatEntries > 0) parts.push(`含 ${s.inChatEntries} 条深度注入`)
+        if (s.hasAssistantPrefill) parts.push('含回复预填')
+        if (s.originalMaxTokens) parts.push(`已沿用自动预算（原上限 ${s.originalMaxTokens}）`)
+        const suffix = imported.unsupportedFields.length > 0
+          ? `；已保留未支持扩展字段 ${imported.unsupportedFields.length} 项`
+          : ''
+        showImportNotice(`${parts.join('，')}${suffix}`)
+        return
+      }
       const compatibilityLabel = imported.sourceFormat === 'standard' ? '（已转换标准格式）' : ''
       const unsupported = imported.unsupportedFields.length > 0
         ? `；未支持并已跳过：${imported.unsupportedFields.join('、')}`
@@ -167,15 +190,21 @@ export function PresetsPage() {
     loadPresets()
   }
 
-  /** 导出单个预设 JSON */
-  const handleExport = async (preset: Preset) => {
+  /** 导出单个预设 JSON（默认轻语原生格式；可选 SillyTavern 兼容格式） */
+  const handleExport = async (preset: Preset, format: 'qingyu' | 'sillytavern' = 'qingyu') => {
     setBusyMsg(`正在导出「${preset.name}」...`)
     try {
-      const r = await window.api.preset.exportJson(preset.id)
+      const r = format === 'sillytavern'
+        ? await window.api.preset.exportJson(preset.id, undefined, 'sillytavern')
+        : await window.api.preset.exportJson(preset.id)
       if (r.error) {
         useToastStore.getState().push({ variant: 'error', title: `导出失败：${r.error}`, requestId: 'preset-export' })
-      } else {
-        useToastStore.getState().push({ variant: 'success', title: `已导出「${preset.name}」`, requestId: 'preset-export' })
+      } else if (!r.canceled) {
+        useToastStore.getState().push({
+          variant: 'success',
+          title: format === 'sillytavern' ? `已导出为 ST 预设「${preset.name}」` : `已导出「${preset.name}」`,
+          requestId: 'preset-export',
+        })
       }
     } catch (e) {
       useToastStore.getState().push({ variant: 'error', title: `导出失败：${(e as Error).message}`, requestId: 'preset-export' })
@@ -461,6 +490,12 @@ TopP: <0-1>
                                   内置
                                 </span>
                               )}
+                              {preset.promptMode === 'modular' && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-tavern-bg-hover text-tavern-text-soft text-[11px] shrink-0">
+                                  <Layers className="w-3 h-3 text-tavern-accent" />
+                                  {preset.sourceFormat === 'sillytavern' ? 'ST 编排' : '条目编排'}
+                                </span>
+                              )}
                             </div>
                             <div className="flex items-center gap-0.5 shrink-0">
                               {/* 复制 */}
@@ -509,6 +544,16 @@ TopP: <0-1>
                             <span className="px-1.5 py-0.5 rounded bg-tavern-bg-hover text-tavern-text-soft text-xs">
                               {preset.temperature >= 1 ? '偏创意' : preset.temperature <= 0.6 ? '偏稳定' : '平衡'}
                             </span>
+                            {preset.promptMode === 'modular' && preset.promptEntries && (
+                              <span className="px-1.5 py-0.5 rounded bg-tavern-bg-hover text-tavern-text-soft text-xs">
+                                条目 {preset.promptEntries.filter((e) => e.enabled).length}/{preset.promptEntries.length}
+                              </span>
+                            )}
+                            {preset.assistantPrefill?.trim() && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 text-xs">
+                                回复预填
+                              </span>
+                            )}
                           </div>
                         </div>
               ))}
@@ -525,6 +570,17 @@ TopP: <0-1>
         width="xl"
         footer={
           <>
+            {editingPreset && (
+              <button
+                type="button"
+                className="btn-secondary mr-auto text-xs"
+                onClick={() => handleExport(editingPreset, 'sillytavern')}
+                title="导出为 SillyTavern Chat Completion 兼容预设 JSON"
+              >
+                <Download className="w-3.5 h-3.5" />
+                导出 ST 格式
+              </button>
+            )}
             <button className="btn-secondary" onClick={() => setEditingPreset(null)}>
               关闭
             </button>
@@ -597,25 +653,49 @@ TopP: <0-1>
               </div>
             </div>
 
-            <div>
-              <label className="label">System Prompt</label>
-              <textarea
-                className="textarea h-28"
-                placeholder="系统提示词..."
-                value={editingPreset.systemPrompt}
-                onChange={(e) => updateField('systemPrompt', e.target.value)}
+            {editingPreset.promptMode === 'modular' ? (
+              <PromptEntryList
+                preset={editingPreset}
+                onChange={(next) => setEditingPreset(next)}
+                onOpenPreview={() => setPreviewOrderOpen(true)}
               />
-            </div>
+            ) : (
+              <>
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-tavern-border-soft bg-tavern-bg-soft/50 px-3 py-2 text-xs">
+                  <span className="text-tavern-text-muted">
+                    当前为简洁视图；如需独立开关多段提示词、拖拽排序、深度注入或回复预填，可一键切换。
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setEditingPreset((prev) => (prev ? upgradeFlatPresetToModular(prev) : prev))}
+                    className="btn-secondary text-xs py-1 px-2.5 shrink-0"
+                  >
+                    <Layers className="w-3.5 h-3.5 text-tavern-accent" />
+                    切换为条目编排
+                  </button>
+                </div>
 
-            <div>
-              <label className="label">Jailbreak</label>
-              <textarea
-                className="textarea h-20"
-                placeholder="越狱提示词（可选）..."
-                value={editingPreset.jailbreak}
-                onChange={(e) => updateField('jailbreak', e.target.value)}
-              />
-            </div>
+                <div>
+                  <label className="label">System Prompt</label>
+                  <textarea
+                    className="textarea h-28"
+                    placeholder="系统提示词..."
+                    value={editingPreset.systemPrompt}
+                    onChange={(e) => updateField('systemPrompt', e.target.value)}
+                  />
+                </div>
+
+                <div>
+                  <label className="label">Jailbreak</label>
+                  <textarea
+                    className="textarea h-20"
+                    placeholder="越狱提示词（可选）..."
+                    value={editingPreset.jailbreak}
+                    onChange={(e) => updateField('jailbreak', e.target.value)}
+                  />
+                </div>
+              </>
+            )}
 
             {/* 提示词体量：默认路径用「简短/适中/偏长」，不暴露 Token */}
             <div className="px-3 py-2 rounded-lg bg-tavern-bg-soft border border-tavern-border-soft text-xs flex items-center gap-3 flex-wrap">
@@ -861,6 +941,14 @@ TopP: <0-1>
           </div>
         )}
       </Modal>
+
+      {editingPreset && (
+        <PromptOrderPreviewModal
+          open={previewOrderOpen}
+          onClose={() => setPreviewOrderOpen(false)}
+          preset={editingPreset}
+        />
+      )}
 
       {/* 删除确认 */}
       <ConfirmDialog

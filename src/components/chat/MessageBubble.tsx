@@ -1,8 +1,9 @@
 import { matchesFeatureSource } from '../../../shared/featureSource'
 import React, { useState, useRef, useEffect, useMemo } from 'react'
 import { charAssetUrl } from '../../utils/asset'
-import { Check, X, User, Bot, ChevronLeft, ChevronRight, Image as ImageIcon, ChevronsDown, RefreshCw, Reply, Loader2, Languages, Globe2, FileText, Trash2, Sparkles } from 'lucide-react'
-import type { Message, Character } from '../../../shared/types'
+import { Check, X, User, Bot, ChevronLeft, ChevronRight, Image as ImageIcon, ChevronsDown, RefreshCw, Reply, Loader2, Languages, Globe2, FileText, Trash2, Sparkles, GitBranch } from 'lucide-react'
+import type { Message, Character, RegexRule } from '../../../shared/types'
+import type { LinkedMessageBranch } from '../../../shared/chat-core/branchTree'
 import { useChatStore } from '../../store/useChatStore'
 import { useSettingsStore } from '../../store/useSettingsStore'
 import { usePersonaStore } from '../../store/usePersonaStore'
@@ -14,6 +15,7 @@ import { extractThought, stripThought } from '../../../shared/chat-core/messageP
 import { getDisplayName } from '../../../shared/chat-core/variables'
 import { resolveMessageSpeakerKind } from '../../../shared/messageIdentity'
 import { RoleplayContentRenderer } from './RoleplayContentRenderer'
+import type { StructuredStatusCard } from '../../../shared/chat-core/statusWidget'
 
 interface MessageBubbleProps {
   message: Message
@@ -27,6 +29,22 @@ interface MessageBubbleProps {
   repliedMessage?: Message | null
   /** 触发引用该消息 */
   onReply?: () => void
+  /** K4：当前消息是否允许自动挂载 live 沙箱 iframe */
+  allowAutoMountSandbox?: boolean
+  /** 上一轮状态卡（用于计算数值变化 delta） */
+  prevStatusCard?: StructuredStatusCard | null
+  /** 展示层非破坏性正则（角色级 + 全局） */
+  displayRegexRules?: ReadonlyArray<RegexRule>
+  /** 消息距对话末尾深度（0 = 最新） */
+  messageDepth?: number
+  /** 从该楼层分叉出去（或同分叉点兄弟）的关联分支列表 */
+  linkedBranches?: LinkedMessageBranch[]
+  /** 刚从分支树跳转定位到的柔和闪烁高亮 */
+  isHighlighted?: boolean
+  /** 切换到指定分支 */
+  onSwitchBranch?: (sessionId: string) => void
+  /** 打开可视化分支树并可选聚焦指定分支 */
+  onOpenBranchTree?: (focusSessionId?: string) => void
 }
 
 import { MessageActionBar } from './MessageActionBar'
@@ -49,7 +67,7 @@ function markAnimated(id: string): void {
   animatedIds.add(id)
 }
 
-export const MessageBubble = React.memo(function MessageBubble({ message, character, isLast, canRegenerateDirections, canGenerateDirections, repliedMessage, onReply }: MessageBubbleProps) {
+export const MessageBubble = React.memo(function MessageBubble({ message, character, isLast, canRegenerateDirections, canGenerateDirections, repliedMessage, onReply, allowAutoMountSandbox = true, prevStatusCard = null, displayRegexRules, messageDepth, linkedBranches, isHighlighted = false, onSwitchBranch, onOpenBranchTree }: MessageBubbleProps) {
   const shouldAnimate = !animatedIds.has(message.id)
   // NEW-L7 修复：标记移入 effect，避免渲染阶段执行副作用（React 并发/严格模式下的不纯渲染）
   useEffect(() => {
@@ -65,6 +83,7 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
   const [zoomImage, setZoomImage] = useState<string | null>(null)
   const [imageContextMenu, setImageContextMenu] = useState<{ x: number; y: number; imageIndex: number } | null>(null)
   const [showImagePrompt, setShowImagePrompt] = useState(false)
+  const [showBranchMenu, setShowBranchMenu] = useState(false)
   const [regeneratingImageIndex, setRegeneratingImageIndex] = useState<number | null>(null)
   const [continuing, setContinuing] = useState(false)
   /** OpenAI/Edge TTS 音频播放器（渲染进程播放 mp3） */
@@ -450,7 +469,8 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
           {/* 气泡 */}
           <div
             className={cn(
-              'msg-bubble max-w-full',
+              'msg-bubble max-w-full transition-shadow duration-300',
+              isHighlighted && 'ring-2 ring-tavern-accent/70 shadow-lg',
               hasOnlyImages ? 'p-2' : 'px-5 py-3.5',
               isUser && !hasOnlyImages && 'w-fit',
               bubbleStyle === 'round' && 'rounded-2xl',
@@ -553,6 +573,13 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
                   }
                   onImageClick={setZoomImage}
                   streamingClassName="typing-cursor"
+                  enableWidgets={!isUser && !isSystem}
+                  characterId={message.characterId || character?.id || null}
+                  draftScope="single"
+                  allowAutoMountSandbox={allowAutoMountSandbox}
+                  prevStatusCard={prevStatusCard}
+                  displayRegexRules={displayRegexRules}
+                  messageDepth={messageDepth}
                 />
               </ErrorBoundary>
             )}
@@ -588,8 +615,81 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
             )}
           </div>
 
-          {/* 操作栏 */}
-          <MessageActionBar message={message} character={character} isUser={isUser} isSystem={isSystem} isStreaming={isStreaming} onReply={onReply} onEdit={() => { setEditContent(message.content); useChatStore.setState({ editingMessageId: message.id }) }} translatedText={transState?.content || persistedTranslation || null} />
+          {/* 操作栏 + 关联分支指示胶囊 */}
+          <div className={cn('flex items-center gap-2 flex-wrap', isUser && 'flex-row-reverse')}>
+            <MessageActionBar message={message} character={character} isUser={isUser} isSystem={isSystem} isStreaming={isStreaming} onReply={onReply} onEdit={() => { setEditContent(message.content); useChatStore.setState({ editingMessageId: message.id }) }} translatedText={transState?.content || persistedTranslation || null} />
+            {linkedBranches && linkedBranches.length > 0 && (
+              <div className="relative mt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowBranchMenu((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-full border border-tavern-border bg-tavern-bg-card/90 px-2.5 py-0.5 text-[11px] font-medium text-tavern-text-soft hover:border-tavern-accent/60 hover:text-tavern-accent transition-colors shadow-sm"
+                  title="查看从此处分出的剧情分支"
+                >
+                  <GitBranch className="w-3 h-3 text-tavern-accent" />
+                  <span>{linkedBranches.length} 个分支</span>
+                </button>
+                {showBranchMenu && (
+                  <>
+                    <div className="fixed inset-0 z-30" onClick={() => setShowBranchMenu(false)} />
+                    <div
+                      className={cn(
+                        'absolute z-40 mt-1.5 w-64 rounded-xl border border-tavern-border bg-tavern-bg-card p-1.5 shadow-lg',
+                        isUser ? 'right-0' : 'left-0',
+                      )}
+                    >
+                      <div className="px-2 py-1 text-[10px] font-medium text-tavern-text-muted">
+                        从此楼层延伸的分支
+                      </div>
+                      <div className="max-h-48 overflow-y-auto space-y-0.5">
+                        {linkedBranches.map(({ session: branchSession, relation }) => (
+                          <button
+                            key={branchSession.id}
+                            type="button"
+                            onClick={() => {
+                              setShowBranchMenu(false)
+                              onSwitchBranch?.(branchSession.id)
+                            }}
+                            className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-tavern-bg-hover transition-colors"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-medium text-tavern-text truncate">
+                                {branchSession.title}
+                              </span>
+                              <span className="text-[10px] text-tavern-text-muted shrink-0">
+                                {relation === 'sibling' ? '同点兄弟 · ' : ''}
+                                {branchSession.messageCount} 楼
+                              </span>
+                            </div>
+                            {branchSession.branchNote && (
+                              <div className="text-[10px] text-tavern-accent truncate mt-0.5">
+                                {branchSession.branchNote}
+                              </div>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                      {onOpenBranchTree && (
+                        <div className="mt-1 pt-1 border-t border-tavern-border-soft">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowBranchMenu(false)
+                              onOpenBranchTree(message.sessionId)
+                            }}
+                            className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-medium text-tavern-accent hover:bg-tavern-accent-soft transition-colors"
+                          >
+                            <GitBranch className="w-3.5 h-3.5" />
+                            <span>在可视化分支树中查看</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
 
           {/* 下一步方向：气泡外的独立交互，仅最新一条 AI 回复且等待用户时展示 */}
           {shouldShowDialogueDirections({

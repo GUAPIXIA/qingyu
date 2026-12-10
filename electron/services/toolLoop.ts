@@ -45,7 +45,7 @@ export async function chatWithTools(
   onChunk: (text: string) => void,
   onToolCall: (toolCall: { id: string; name: string; args: any }) => void,
   onToolResult: (result: { id: string; content: string; isError: boolean }) => void,
-  onUsage?: (usage: { promptTokens: number; completionTokens: number; totalTokens: number }) => void,
+  onUsage?: (usage: import('./adapters/types').TokenUsageInfo) => void,
   signal?: AbortSignal,
 ): Promise<AICompletion> {
   const adapter = getAdapter(params.provider)

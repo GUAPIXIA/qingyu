@@ -4,7 +4,13 @@
  * 覆盖：群聊列表/选择/保存删除、会话生命周期与叙事配置、消息加载清空、世界书预载、记忆开关与摘要。
  * 页面消费仍走 `src/store/useGroupChatStore.ts` 的稳定状态入口（该文件组合注入本模块）。
  */
-import type { GroupSession } from '../../../shared/types'
+import { nanoid } from 'nanoid'
+import type { GroupSession, SessionCheckpoint } from '../../../shared/types'
+import {
+  removeSessionCheckpoint,
+  sanitizeBranchPreview,
+  upsertSessionCheckpoint,
+} from '../../../shared/chat-core/branchTree'
 import { flushSpatialBoard } from '../../lib/spatialFlush'
 import { usePersonaStore } from '../../store/usePersonaStore'
 import { useSettingsStore } from '../../store/useSettingsStore'
@@ -26,7 +32,9 @@ import type { GroupChatState, GroupStoreGet, GroupStoreSet } from './groupChatTy
 
 export type GroupSessionActions = Pick<GroupChatState,
   | 'loadGroups' | 'setCurrentGroup' | 'saveGroup' | 'deleteGroup' | 'selectGroup'
-  | 'loadSessions' | 'createSession' | 'switchSession' | 'deleteSession' | 'renameSession'
+  | 'loadSessions' | 'createSession' | 'forkSession' | 'switchSession' | 'jumpToMessage'
+  | 'clearPendingScroll' | 'setHighlightedMessage' | 'saveCheckpoint' | 'removeCheckpoint' | 'updateBranchMeta'
+  | 'deleteSession' | 'renameSession'
   | 'setSessionPersona' | 'setSessionNarrativeMode' | 'setDialogueDirections' | 'updateNarrativeSession'
   | 'loadMessages' | 'clearMessages' | 'clearChat' | 'ensureLorebooksLoaded'
   | 'toggleMemory' | 'setMemoryMode' | 'updateMemoryFacts' | 'triggerMemorySummary'>
@@ -177,6 +185,44 @@ export function createGroupSessionActions(set: GroupStoreSet, get: GroupStoreGet
       syncGroupPersonaToSettings(sessions.find((item) => item.id === session.id) ?? session)
     },
 
+    /** 原子分叉群聊会话并自动切换至新分支（K2 智能记忆保护） */
+    forkSession: async (groupId, sourceSessionId, branchMessageId, opts) => {
+      if (typeof window.api.group.forkSession !== 'function') {
+        throw new Error('当前主进程未加载最新群聊分支接口，请重启轻语桌面端后重试')
+      }
+      const pending = flushSpatialBoard()
+      if (pending) { try { await pending } catch { return null } }
+      stopStreamForLifecycle(get, set)
+      const result = await window.api.group.forkSession(groupId, sourceSessionId, branchMessageId, opts)
+      if (!result?.session) return null
+      const sessions = await window.api.group.listSessions(groupId)
+      set({
+        sessions,
+        currentSessionId: result.session.id,
+        messages: result.messages,
+        isStreaming: false,
+        currentStreamingCharId: null,
+        error: null,
+      })
+      syncGroupPersonaToSettings(sessions.find((item) => item.id === result.session.id) ?? result.session)
+
+      if (result.memoryClearedDueToRewind) {
+        pushToast({
+          variant: 'info',
+          title: `已创建分支「${result.session.title}」`,
+          description: '分叉点早于长记忆进度，已自动清空新分支长记忆防剧透',
+          durationMs: 5000,
+        })
+      } else {
+        pushToast({
+          variant: 'success',
+          title: `已创建分支「${result.session.title}」`,
+          durationMs: 2800,
+        })
+      }
+      return result.session
+    },
+
     switchSession: async (groupId, sessionId) => {
       const pending = flushSpatialBoard()
       if (pending) { try { await pending } catch { return } }
@@ -186,17 +232,101 @@ export function createGroupSessionActions(set: GroupStoreSet, get: GroupStoreGet
       await get().loadMessages(groupId, sessionId)
     },
 
-    deleteSession: async (groupId, sessionId) => {
+    jumpToMessage: async (groupId, sessionId, messageId) => {
+      if (sessionId !== get().currentSessionId) {
+        await get().switchSession(groupId, sessionId)
+      }
+      set({ pendingScrollMessageId: messageId })
+    },
+
+    clearPendingScroll: () => set({ pendingScrollMessageId: null }),
+
+    setHighlightedMessage: (messageId) => set({ highlightedMessageId: messageId }),
+
+    saveCheckpoint: async (groupId, sessionId, messageId, label) => {
+      const state = get()
+      const session = state.sessions.find((s) => s.id === sessionId)
+      if (!session) return null
+      const msgs = sessionId === state.currentSessionId
+        ? state.messages
+        : await window.api.group.listMessages(groupId, sessionId)
+      const idx = msgs.findIndex((m) => m.id === messageId)
+      if (idx < 0) return null
+      const targetMsg = msgs[idx]!
+      const existing = session.checkpoints?.find((cp) => cp.messageId === messageId)
+      const cleanLabel = label.trim().slice(0, 48) || `第 ${idx + 1} 楼存档`
+      const cp: SessionCheckpoint = {
+        id: existing?.id ?? nanoid(),
+        messageId,
+        messageIndex: idx + 1,
+        label: cleanLabel,
+        excerpt: sanitizeBranchPreview(targetMsg.content, 60),
+        createdAt: existing?.createdAt ?? Date.now(),
+      }
+      const nextCheckpoints = upsertSessionCheckpoint(session.checkpoints, cp)
+      await window.api.group.updateSession(groupId, sessionId, { checkpoints: nextCheckpoints })
+      set((s) => ({
+        sessions: s.sessions.map((item) =>
+          item.id === sessionId ? { ...item, checkpoints: nextCheckpoints, updatedAt: Date.now() } : item,
+        ),
+      }))
+      return cp
+    },
+
+    removeCheckpoint: async (groupId, sessionId, messageIdOrCheckpointId) => {
+      const session = get().sessions.find((s) => s.id === sessionId)
+      if (!session) return
+      const nextCheckpoints = removeSessionCheckpoint(session.checkpoints, messageIdOrCheckpointId)
+      await window.api.group.updateSession(groupId, sessionId, { checkpoints: nextCheckpoints })
+      set((s) => ({
+        sessions: s.sessions.map((item) =>
+          item.id === sessionId ? { ...item, checkpoints: nextCheckpoints, updatedAt: Date.now() } : item,
+        ),
+      }))
+    },
+
+    updateBranchMeta: async (groupId, sessionId, patch) => {
+      const updates: Record<string, unknown> = {}
+      if (patch.title !== undefined) {
+        const trimmed = patch.title.trim()
+        if (trimmed) updates.title = trimmed.slice(0, 200)
+      }
+      if (patch.branchNote !== undefined) {
+        updates.branchNote = patch.branchNote.trim().slice(0, 120)
+      }
+      if (patch.branchColor !== undefined) {
+        updates.branchColor = patch.branchColor
+      }
+      if (Object.keys(updates).length === 0) return
+      await window.api.group.updateSession(groupId, sessionId, updates)
+      set((s) => ({
+        sessions: s.sessions.map((item) => {
+          if (item.id !== sessionId) return item
+          const next = { ...item, updatedAt: Date.now() }
+          if (typeof updates.title === 'string') next.title = updates.title
+          if (typeof updates.branchNote === 'string') next.branchNote = updates.branchNote
+          if (patch.branchColor !== undefined) {
+            next.branchColor = patch.branchColor ?? undefined
+          }
+          return next
+        }),
+      }))
+    },
+
+    deleteSession: async (groupId, sessionId, opts) => {
       const pending = flushSpatialBoard()
       if (pending) { try { await pending } catch { return } }
       stopStreamForLifecycle(get, set)
       cancelFeatureTasks({ kind: 'group', groupId, sessionId })
-      await window.api.group.deleteSession(groupId, sessionId)
+      await window.api.group.deleteSession(groupId, sessionId, opts)
       const sessions = await window.api.group.listSessions(groupId)
-      const newSid = sessions[0]?.id ?? null
-      set({ sessions, currentSessionId: newSid, messages: [], isStreaming: false, currentStreamingCharId: null })
-      if (newSid) {
-        syncGroupPersonaToSettings(sessions[0])
+      const prevCurrent = get().currentSessionId
+      const stillExists = prevCurrent && sessions.some((s) => s.id === prevCurrent)
+      const newSid = stillExists ? prevCurrent : (sessions[0]?.id ?? null)
+      set({ sessions, currentSessionId: newSid, isStreaming: false, currentStreamingCharId: null, ...(!stillExists ? { messages: [] } : {}) })
+      if (!stillExists && newSid) {
+        const nextSess = sessions.find((s) => s.id === newSid) ?? sessions[0]
+        syncGroupPersonaToSettings(nextSess)
         await get().loadMessages(groupId, newSid)
       }
     },

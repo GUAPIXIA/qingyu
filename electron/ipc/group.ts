@@ -9,7 +9,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, renameSyn
 import { DIRS, readJson, countLines, withFileLock } from '../services/storage'
 import { escapeMarkdownContent } from '../utils/markdown'
 import { createLogger } from '../services/logger'
-import type { GroupChat, GroupMessage, GroupSession, Settings } from '../../shared/types'
+import type { BranchColor, GroupChat, GroupMessage, GroupSession, SessionCheckpoint, Settings } from '../../shared/types'
+import { isBranchColor, sanitizeBranchPreview } from '../../shared/chat-core/branchTree'
 import { getDefaultSettings } from '../../shared/defaults'
 import { nanoid } from 'nanoid'
 import { projectExportMessage } from '../../shared/chat-core/sessionExport'
@@ -146,6 +147,16 @@ const GROUP_UPDATE_SESSION_FIELDS = new Set([
   'dialogueDirectionsEnabled',
   'recentTriggeredIds',
   'lorebookCompressionCache',
+  'parentSessionId',
+  'rootSessionId',
+  'branchFromMessageId',
+  'branchFromOriginMessageId',
+  'branchFromIndex',
+  'branchFromPreview',
+  'branchNote',
+  'branchColor',
+  'checkpoints',
+  'lastMessage',
 ])
 
 const SETTINGS_FILE = () => join(DIRS.config(), 'settings.json')
@@ -293,6 +304,35 @@ function cleanGroupSessionUpdates(updates: Record<string, unknown>): Record<stri
     if (key === 'spatialNarrativeSyncPolicy' && value !== 'off' && value !== 'suggest') throw new Error('参数无效：群聊剧情同步仅支持关闭或需确认')
     if (['dialogueDirectionsEnabled', 'spatialContextEnabled', 'spatialBoardEnabled'].includes(key) && typeof value !== 'boolean') {
       throw new Error('参数无效：dialogueDirectionsEnabled')
+    }
+    if (key === 'branchNote' && value !== undefined && value !== null) {
+      if (typeof value !== 'string') throw new Error('参数无效：branchNote')
+      clean[key] = value.trim().slice(0, 120)
+      continue
+    }
+    if (key === 'branchColor') {
+      if (value === null || value === undefined || value === '') {
+        clean[key] = undefined
+        continue
+      }
+      if (!isBranchColor(value)) throw new Error('参数无效：branchColor')
+      clean[key] = value
+      continue
+    }
+    if (key === 'checkpoints') {
+      if (!Array.isArray(value)) throw new Error('参数无效：checkpoints 必须为数组')
+      if (value.length > 50) throw new Error('存档点数量超出上限（最多 50 个）')
+      clean[key] = value
+        .filter((cp): cp is SessionCheckpoint => Boolean(cp && typeof cp === 'object' && typeof (cp as SessionCheckpoint).id === 'string' && typeof (cp as SessionCheckpoint).messageId === 'string'))
+        .map((cp) => ({
+          id: cp.id.slice(0, 64),
+          messageId: cp.messageId.slice(0, 128),
+          messageIndex: typeof cp.messageIndex === 'number' && Number.isFinite(cp.messageIndex) ? Math.max(1, Math.floor(cp.messageIndex)) : 1,
+          label: typeof cp.label === 'string' && cp.label.trim() ? cp.label.trim().slice(0, 60) : '存档点',
+          excerpt: typeof cp.excerpt === 'string' ? cp.excerpt.slice(0, 80) : '',
+          createdAt: typeof cp.createdAt === 'number' && Number.isFinite(cp.createdAt) ? cp.createdAt : Date.now(),
+        }))
+      continue
     }
     clean[key] = value
   }
@@ -467,6 +507,267 @@ async function commitFeatureResult(groupId: string, sessionId: string, input: Fe
   }))
 }
 
+export interface GroupForkSessionOptions {
+  title?: string
+  branchNote?: string
+  branchColor?: BranchColor
+  memoryPolicy?: 'auto' | 'inherit' | 'clear'
+}
+
+export interface GroupForkSessionResult {
+  session: GroupSession
+  messages: GroupMessage[]
+  memoryClearedDueToRewind?: boolean
+}
+
+function buildAutoGroupBranchTitle(sourceTitle: string, existingSessions: GroupSession[]): string {
+  const base = sourceTitle.replace(/(?:\s*·\s*分支(?:\s*\d+)?)+$/u, '').trim() || '新对话'
+  const existingTitles = new Set(existingSessions.map((s) => s.title))
+  let idx = 1
+  while (idx < 999) {
+    const candidate = `${base} · 分支 ${idx}`
+    if (!existingTitles.has(candidate)) return candidate
+    idx++
+  }
+  return `${base} · 分支 ${Date.now() % 10000}`
+}
+
+/**
+ * 原子创建群聊剧情分支（与单聊 sessionUseCases.forkSession 语义完全对齐）：
+ * - 锁序：消息文件锁 → sessions 锁（与 saveMessage/deleteSession 一致）；
+ * - 截断拷贝 0..branchIdx 消息并生成干净新 ID，保留 `originMessageId`、重映射 `replyToId` 与存档点；
+ * - K2 防剧透智能继承长记忆（回溯早于 memoryLastMessageId 时自动清空新分支长记忆并提示）。
+ */
+async function forkGroupSession(
+  groupId: string,
+  sourceSessionId: string,
+  branchMessageId: string,
+  opts?: GroupForkSessionOptions,
+): Promise<GroupForkSessionResult> {
+  safeId(groupId)
+  safeId(sourceSessionId)
+  if (typeof branchMessageId !== 'string' || branchMessageId.length === 0 || branchMessageId.length > 256) {
+    throw new Error('参数无效：branchMessageId 必须为非空字符串')
+  }
+
+  return withSessionFileLock(groupId, sourceSessionId, () =>
+    withSessionsLock(groupId, () => {
+      const sessions = loadSessions(groupId)
+      const sourceSession = sessions.find((s) => s.id === sourceSessionId)
+      if (!sourceSession) throw new Error('源会话不存在')
+
+      const sourceMessages = readMessages(groupId, sourceSessionId)
+      const branchIdx = sourceMessages.findIndex((m) => m.id === branchMessageId)
+      if (branchIdx < 0) throw new Error('分叉消息不存在')
+
+      const now = Date.now()
+      const newSessionId = nanoid()
+      const slice = sourceMessages.slice(0, branchIdx + 1)
+
+      const idMap = new Map<string, string>()
+      for (const m of slice) {
+        idMap.set(m.id, nanoid())
+      }
+
+      const copiedMessages: GroupMessage[] = slice.map((m) => {
+        const nextId = idMap.get(m.id)!
+        const copy: GroupMessage = {
+          ...m,
+          id: nextId,
+          groupId,
+          originMessageId: m.originMessageId ?? m.id,
+        }
+        if (m.replyToId) {
+          const mappedReply = idMap.get(m.replyToId)
+          if (mappedReply) copy.replyToId = mappedReply
+          else delete copy.replyToId
+        }
+        delete copy.dialogueDirections
+        delete copy.dialogueDirectionsGeneratedAt
+        delete copy.dialogueDirectionsSource
+        delete copy.spatialGroupGenerationId
+        delete copy.spatialGroupComplete
+        return copy
+      })
+
+      // K2 长记忆防剧透继承判定
+      const policy = opts?.memoryPolicy ?? 'auto'
+      const hasAnyMemory = Boolean(
+        sourceSession.memory?.trim() ||
+        sourceSession.memoryCurrentState?.trim() ||
+        (sourceSession.memoryFacts && sourceSession.memoryFacts.length > 0),
+      )
+      let inheritMemory = false
+      let memoryClearedDueToRewind = false
+      if (hasAnyMemory) {
+        if (policy === 'inherit') {
+          inheritMemory = true
+        } else if (policy === 'clear') {
+          inheritMemory = false
+          memoryClearedDueToRewind = true
+        } else {
+          const memIdx = sourceSession.memoryLastMessageId
+            ? sourceMessages.findIndex((m) => m.id === sourceSession.memoryLastMessageId)
+            : -1
+          if (memIdx >= 0 && memIdx <= branchIdx) {
+            inheritMemory = true
+          } else {
+            inheritMemory = false
+            memoryClearedDueToRewind = true
+          }
+        }
+      }
+
+      const inheritedCheckpoints: SessionCheckpoint[] = (sourceSession.checkpoints ?? [])
+        .filter((cp) => idMap.has(cp.messageId))
+        .map((cp) => ({
+          ...cp,
+          id: nanoid(),
+          messageId: idMap.get(cp.messageId)!,
+        }))
+
+      const branchMsg = sourceMessages[branchIdx]!
+      const title = opts?.title?.trim()
+        ? opts.title.trim().slice(0, 200)
+        : buildAutoGroupBranchTitle(sourceSession.title, sessions)
+      const branchNote = opts?.branchNote?.trim() ? opts.branchNote.trim().slice(0, 120) : undefined
+      const branchColor = isBranchColor(opts?.branchColor) ? opts?.branchColor : undefined
+      const branchPreview = sanitizeBranchPreview(branchMsg.content, 60)
+
+      const newSession: GroupSession = {
+        id: newSessionId,
+        groupId,
+        title,
+        messageCount: copiedMessages.length,
+        createdAt: now,
+        updatedAt: now,
+        memoryEnabled: sourceSession.memoryEnabled,
+        memoryMode: sourceSession.memoryMode,
+        autoMemoryInterval: sourceSession.autoMemoryInterval,
+        memory: inheritMemory ? (sourceSession.memory ?? '') : '',
+        memoryCurrentState: inheritMemory ? sourceSession.memoryCurrentState : undefined,
+        memoryUpdatedAt: inheritMemory ? (sourceSession.memoryUpdatedAt ?? 0) : 0,
+        memoryFacts: inheritMemory && sourceSession.memoryFacts ? [...sourceSession.memoryFacts] : undefined,
+        memoryFactHistory: inheritMemory && sourceSession.memoryFactHistory ? [...sourceSession.memoryFactHistory] : undefined,
+        factsVectors: inheritMemory && sourceSession.factsVectors ? sourceSession.factsVectors.map((v) => [...v]) : undefined,
+        memoryLastMessageId:
+          inheritMemory && sourceSession.memoryLastMessageId
+            ? (idMap.get(sourceSession.memoryLastMessageId) ?? null)
+            : null,
+        memoryVersion: inheritMemory ? (sourceSession.memoryVersion ?? 0) : 0,
+        factsVectorVersion: inheritMemory ? (sourceSession.factsVectorVersion ?? 0) : 0,
+        personaId: sourceSession.personaId,
+        narrativeMode: sourceSession.narrativeMode,
+        dialogueDirectionsEnabled: sourceSession.dialogueDirectionsEnabled,
+        parentSessionId: sourceSession.id,
+        rootSessionId: sourceSession.rootSessionId ?? sourceSession.id,
+        branchFromMessageId: branchMsg.id,
+        branchFromOriginMessageId: branchMsg.originMessageId ?? branchMsg.id,
+        branchFromIndex: branchIdx + 1,
+        branchFromPreview: branchPreview,
+        ...(branchNote ? { branchNote } : {}),
+        ...(branchColor ? { branchColor } : {}),
+        ...(inheritedCheckpoints.length > 0 ? { checkpoints: inheritedCheckpoints } : {}),
+        ...(branchPreview ? { lastMessage: branchPreview } : {}),
+      }
+
+      writeMessages(groupId, newSessionId, copiedMessages)
+      sessions.push(newSession)
+      saveSessions(groupId, sessions)
+
+      return {
+        session: newSession,
+        messages: copiedMessages,
+        ...(memoryClearedDueToRewind ? { memoryClearedDueToRewind: true } : {}),
+      }
+    }),
+  )
+}
+
+/**
+ * 删除群聊会话（K4：默认安全重挂子分支，opts.cascadeChildren=true 时级联删除整棵子树）。
+ */
+async function deleteGroupSession(
+  groupId: string,
+  sessionId: string,
+  opts?: { cascadeChildren?: boolean },
+): Promise<void> {
+  safeId(groupId)
+  safeId(sessionId)
+
+  const cascade = opts?.cascadeChildren === true
+  const toDeleteIds = new Set<string>([sessionId])
+  if (cascade) {
+    const snapshot = loadSessions(groupId)
+    let grew = true
+    while (grew) {
+      grew = false
+      for (const s of snapshot) {
+        if (!toDeleteIds.has(s.id) && s.parentSessionId && toDeleteIds.has(s.parentSessionId)) {
+          toDeleteIds.add(s.id)
+          grew = true
+        }
+      }
+    }
+  }
+
+  for (const id of toDeleteIds) {
+    await prepareGroupSessionDeletion({ groupId, sessionId: id })
+    await withSessionFileLock(groupId, id, () => {
+      const file = getSessionFile(groupId, id)
+      if (existsSync(file)) {
+        unlinkSync(file)
+      }
+    })
+  }
+
+  return withSessionsLock(groupId, () => {
+    const sessions = loadSessions(groupId)
+    const deleting = sessions.find((s) => s.id === sessionId)
+    const remaining = sessions.filter((s) => !toDeleteIds.has(s.id))
+
+    if (!cascade && deleting) {
+      const newParentId =
+        deleting.parentSessionId && remaining.some((s) => s.id === deleting.parentSessionId)
+          ? deleting.parentSessionId
+          : null
+
+      const promotedRootIds = new Set<string>()
+      for (const s of remaining) {
+        if (s.parentSessionId === sessionId) {
+          if (newParentId) {
+            s.parentSessionId = newParentId
+            s.branchFromMessageId = null
+          } else {
+            delete s.parentSessionId
+            s.rootSessionId = s.id
+            s.branchFromMessageId = null
+            promotedRootIds.add(s.id)
+          }
+        }
+      }
+
+      if (promotedRootIds.size > 0) {
+        const byId = new Map(remaining.map((s) => [s.id, s]))
+        for (const s of remaining) {
+          let cursor: GroupSession | undefined = s
+          const seen = new Set<string>()
+          while (cursor?.parentSessionId && !seen.has(cursor.id)) {
+            seen.add(cursor.id)
+            if (promotedRootIds.has(cursor.parentSessionId)) {
+              s.rootSessionId = cursor.parentSessionId
+              break
+            }
+            cursor = byId.get(cursor.parentSessionId)
+          }
+        }
+      }
+    }
+
+    saveSessions(groupId, remaining)
+  })
+}
+
 export function registerGroupIPC(ipcMain: IpcMain): void {
   ipcMain.handle( 'group:commitFeatureResult', async (_e, groupId: string, sessionId: string, input: FeatureCommit) => commitFeatureResult(groupId, sessionId, input))
 
@@ -569,21 +870,18 @@ export function registerGroupIPC(ipcMain: IpcMain): void {
     })
   })
 
-  ipcMain.handle('group:deleteSession', async (_e, groupId: string, sessionId: string) => {
-    safeId(groupId)
-    safeId(sessionId)
-    await prepareGroupSessionDeletion({ groupId, sessionId })
-    // R1 修复：先取消息文件锁删除文件（锁序与 saveMessage 一致：消息锁 → sessions 锁）
-    await withSessionFileLock(groupId, sessionId, () => {
-      const file = getSessionFile(groupId, sessionId)
-      if (existsSync(file)) {
-        unlinkSync(file)
-      }
-    })
-    return withSessionsLock(groupId, () => {
-      const sessions = loadSessions(groupId).filter(s => s.id !== sessionId)
-      saveSessions(groupId, sessions)
-    })
+  ipcMain.handle('group:forkSession', async (
+    _e,
+    groupId: string,
+    sourceSessionId: string,
+    branchMessageId: string,
+    opts?: GroupForkSessionOptions,
+  ) => {
+    return forkGroupSession(groupId, sourceSessionId, branchMessageId, opts)
+  })
+
+  ipcMain.handle('group:deleteSession', async (_e, groupId: string, sessionId: string, opts?: { cascadeChildren?: boolean }) => {
+    return deleteGroupSession(groupId, sessionId, opts)
   })
 
   ipcMain.handle('group:renameSession', async (_e, groupId: string, sessionId: string, title: string) => {
@@ -630,12 +928,14 @@ export function registerGroupIPC(ipcMain: IpcMain): void {
       }
     })
 
-    // 更新 session updatedAt
+    // 更新 session updatedAt 与轻量摘要
     await withSessionsLock(groupId, () => {
       const sessions = loadSessions(groupId)
       const session = sessions.find(s => s.id === sessionId)
       if (session) {
         session.updatedAt = Date.now()
+        const preview = sanitizeBranchPreview(normalizedMessage.content, 60)
+        if (preview) session.lastMessage = preview
         saveSessions(groupId, sessions)
       }
     })
@@ -681,12 +981,17 @@ export function registerGroupIPC(ipcMain: IpcMain): void {
       writeMessages(groupId, sessionId, messages)
     })
 
-    // 更新 session updatedAt（与单条保存一致，仅一次）
+    // 更新 session updatedAt 与轻量摘要（与单条保存一致，仅一次）
     await withSessionsLock(groupId, () => {
       const sessions = loadSessions(groupId)
       const session = sessions.find(s => s.id === sessionId)
       if (session) {
         session.updatedAt = Date.now()
+        const lastMsg = msgs[msgs.length - 1]
+        if (lastMsg?.content) {
+          const preview = sanitizeBranchPreview(lastMsg.content, 60)
+          if (preview) session.lastMessage = preview
+        }
         saveSessions(groupId, sessions)
       }
     })
@@ -858,6 +1163,8 @@ export function registerGroupIPC(ipcMain: IpcMain): void {
 // ============================================================================
 export const groupData = {
   commitFeatureResult,
+  forkSession: forkGroupSession,
+  deleteSession: deleteGroupSession,
   withMessagesLock: <T>(groupId: string, sessionId: string, fn: () => T | Promise<T>): Promise<T> => { safeId(groupId); safeId(sessionId); return withSessionFileLock(groupId, sessionId, fn) },
   attachSpatialAiSession: async (groupId: string, sessionId: string,
     expected: { worldId: string | null; runtimeId: string | null; aiSessionId: string | null }, aiSessionId: string): Promise<void> => {

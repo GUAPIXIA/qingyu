@@ -175,6 +175,13 @@ export function GenerationPlanningSection({ settings, updateSettings }: Props) {
               </div>
               <Toggle label="自动补全结尾" checked={settings.autoTailRepairEnabled !== false} onChange={(autoTailRepairEnabled) => updateSettings({ autoTailRepairEnabled })} />
             </div>
+            <div className="flex items-center justify-between gap-4 bg-tavern-bg-card/70 p-4">
+              <div>
+                <p className="text-xs font-semibold text-tavern-text-soft">自动前缀缓存（Prompt Caching）</p>
+                <p className="mt-0.5 text-[11px] text-tavern-text-muted">长对话自动复用系统设定与历史前缀，减少重复输入 Token 消耗并加快首字响应；不支持的中转会自动降级。</p>
+              </div>
+              <Toggle label="自动前缀缓存" checked={settings.promptCachingEnabled !== false} onChange={(promptCachingEnabled) => updateSettings({ promptCachingEnabled })} />
+            </div>
           </div>
         </div>
       </div>

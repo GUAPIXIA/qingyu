@@ -40,6 +40,7 @@ import { spatialContextService } from '../features/spatial/contextService'
 import { resolveDefaultGateLevel, resolveReasoningGate } from '../../shared/reasoningGate'
 import { listLorebookViews } from '../services/lorebookDocumentStore'
 import { withResolvedSessionPersona } from '../../shared/personaResolution'
+import { filterContextRegexRules } from '../../shared/chat-core/regex'
 
 /** 读取设置（含默认值兜底；H1：settings.json 不落 apiKey，需从 safeStorage 回填） */
 /** 读取全部预设（内置 + 自定义，对齐 preset:list 语义） */
@@ -110,7 +111,7 @@ export const mainContextProvider: ContextDataProvider = {
       ? (await listAllLorebooks()).filter((lb) => chat.activeLorebookIds.includes(lb.id) && lb.enabled)
       : []
 
-    const regexRules: RegexRule[] = readRules()
+    const regexRules: RegexRule[] = filterContextRegexRules(readRules(), character?.id)
 
     // 阶段8 / W11：桥接端与 PC 共用同一档位策略；门控视为常开（G1 后），忽略旧 reasoningGateEnabled 字段。
     const budgetModel = settings.activeModel || profile?.model || ''

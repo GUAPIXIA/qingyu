@@ -146,12 +146,69 @@
       "pendingReason": null
     },
     {
+      "id": "chat.forkSession",
+      "apiPath": "window.api.chat.forkSession",
+      "origin": "contract",
+      "kind": "method",
+      "status": "mapped",
+      "signature": "forkSession(characterId: string, sourceSessionId: string, branchMessageId: string, opts?: ChatForkSessionOptions): Promise<ChatForkSessionResult>",
+      "params": [
+        {
+          "name": "characterId",
+          "type": "string",
+          "required": true,
+          "rest": false
+        },
+        {
+          "name": "sourceSessionId",
+          "type": "string",
+          "required": true,
+          "rest": false
+        },
+        {
+          "name": "branchMessageId",
+          "type": "string",
+          "required": true,
+          "rest": false
+        },
+        {
+          "name": "opts",
+          "type": "ChatForkSessionOptions",
+          "required": false,
+          "rest": false
+        }
+      ],
+      "returns": "Promise<ChatForkSessionResult>",
+      "description": "从指定消息原子创建分支会话（继承配置并记录血缘）",
+      "layer": "ipc",
+      "write": true,
+      "requires": [],
+      "redactKeys": [],
+      "awaitTask": null,
+      "control": false,
+      "dialog": null,
+      "modes": [],
+      "targetRef": null,
+      "preconditions": [
+        "源会话与分叉消息已存在"
+      ],
+      "sideEffect": "新增分支会话并拷贝截止分叉点的消息",
+      "cancelable": false,
+      "waitFor": null,
+      "assertions": [
+        "返回新 session 含 parentSessionId 与 branchFromMessageId",
+        "listSessions 可读回新分支"
+      ],
+      "evidence": [],
+      "pendingReason": null
+    },
+    {
       "id": "chat.deleteSession",
       "apiPath": "window.api.chat.deleteSession",
       "origin": "contract",
       "kind": "method",
       "status": "mapped",
-      "signature": "deleteSession(characterId: string, sessionId: string): Promise<void>",
+      "signature": "deleteSession(characterId: string, sessionId: string, opts?: { cascadeChildren?: boolean }): Promise<void>",
       "params": [
         {
           "name": "characterId",
@@ -163,6 +220,12 @@
           "name": "sessionId",
           "type": "string",
           "required": true,
+          "rest": false
+        },
+        {
+          "name": "opts",
+          "type": "{ cascadeChildren?: boolean }",
+          "required": false,
           "rest": false
         }
       ],

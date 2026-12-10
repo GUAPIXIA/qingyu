@@ -35,4 +35,23 @@ describe('sanitizeTtsText（朗读前清洗）', () => {
     expect(sanitizeTtsText('')).toBe('')
     expect(sanitizeTtsText('<audio src="https://a.com/a.mp3"></audio>')).toBe('')
   })
+
+  it('移除结构化状态面板、行内 Status 标签与前端 HTML 美化卡源码', () => {
+    const raw = [
+      '她轻轻点头。',
+      '```status',
+      '好感度: 75/100',
+      '心情: 安心',
+      '```',
+      '<style>.hud{color:gold}</style><div class="hud"><h3>状态</h3><p>体力 88/100</p></div>',
+      '[Status: 地点=书房] 【状态: 时间=深夜】',
+      '「我们出发吧。」',
+    ].join('\n')
+    const out = sanitizeTtsText(raw)
+    expect(out).toContain('她轻轻点头。')
+    expect(out).toContain('「我们出发吧。」')
+    expect(out).not.toContain('好感度')
+    expect(out).not.toContain('体力')
+    expect(out).not.toContain('书房')
+  })
 })

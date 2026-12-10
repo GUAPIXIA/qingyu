@@ -91,11 +91,12 @@ describe('normalizeImportedPreset', () => {
       main_prompt: '标准提示词',
       top_k: 49,
       min_p: 1,
-      assistant_prefill: '',
+      assistant_prefill: '苏晚轻声道：',
     }, { id: 'imported-2', fallbackName: '文件名' })
 
     expect(result.preset.systemPrompt).toBe('原生提示词')
-    expect(result.unsupportedFields).toEqual(['assistant_prefill', 'min_p', 'top_k'])
+    expect(result.preset.assistantPrefill).toBe('苏晚轻声道：')
+    expect(result.unsupportedFields).toEqual(['min_p', 'top_k'])
   })
 
   it('继续支持项目原生格式', () => {

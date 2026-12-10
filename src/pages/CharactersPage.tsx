@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback, useDeferredValue, useRef } from "react"
+import { useState, useMemo, useEffect, useCallback, useDeferredValue, useRef, type DragEvent } from "react"
 import { useNavigate } from "react-router-dom"
 import { usePersistentState } from "../lib/usePersistentState"
 import {
@@ -16,7 +16,7 @@ import { EmptyState } from "../components/common/EmptyState"
 import { ConfirmDialog } from "../components/common/ConfirmDialog"
 import { Modal } from "../components/common/Modal"
 import { cn } from "../lib/utils"
-import { Users, Upload, FileUp, Search, AlertCircle, X, FileStack, CheckCircle, Info, Grid3X3, List, Loader2, FileWarning, ArrowDownUp, Sparkles, BookOpen, Wand2 } from "lucide-react"
+import { Users, Upload, Search, AlertCircle, X, CheckCircle, Info, Grid3X3, List, Loader2, FileWarning, ArrowDownUp, Sparkles, BookOpen, Wand2 } from "lucide-react"
 import type { Character } from "../../shared/types"
 // UEX-P1-17：导入同名冲突策略类型
 import type { CharacterImportConflictPolicy } from "../../shared/ipc-api"
@@ -32,9 +32,30 @@ function loadImportConflict(): CharacterImportConflictPolicy {
   try { return localStorage.getItem("char-import-conflict") === "overwrite" ? "overwrite" : "copy" } catch { return "copy" }
 }
 
+function isSupportedCardFile(nameOrPath: string): boolean {
+  return /\.(png|json)$/i.test(nameOrPath.trim())
+}
+
+function hasDraggedFiles(e: DragEvent): boolean {
+  const types = e.dataTransfer?.types
+  if (!types) return false
+  return Array.from(types).includes("Files")
+}
+
+function resolveDroppedFilePath(file: File): string {
+  try {
+    const resolved = window.api.file?.getPathForFile?.(file)
+    if (resolved) return resolved
+  } catch {
+    // 非 Electron 环境或虚拟 File 回退
+  }
+  const legacyPath = (file as File & { path?: string }).path
+  return typeof legacyPath === "string" ? legacyPath : ""
+}
+
 export function CharactersPage() {
   const navigate = useNavigate()
-  const { characters, loaded, selectCharacter, deleteCharacter, importPng, importJson, importBatch, cancelImportBatch, saveCharacter, importError, importNotice, pendingAvatarId, importProgress, importingBatch, lorebookSuggestions, bindSuggestedLorebook } = useCharacterStore()
+  const { characters, loaded, selectCharacter, deleteCharacter, importCards, cancelImportBatch, saveCharacter, importError, importNotice, pendingAvatarId, importProgress, importingBatch, lorebookSuggestions, bindSuggestedLorebook } = useCharacterStore()
   const [editing, setEditing] = useState(false)
   const [editCharacter, setEditCharacter] = useState<Character | null>(null)
   const [search, setSearch] = useState("")
@@ -47,11 +68,14 @@ export function CharactersPage() {
     validate: isCharacterSortKey,
   })
   const [detailCharacter, setDetailCharacter] = useState<Character | null>(null)
-  const [batchResult, setBatchResult] = useState<{ total: number; successCount: number; failCount: number; skippedCount: number; canceled: boolean; fails: { name: string; error: string }[]; skippedIdentical: number; copied: number; overwritten: number; notes: string[] } | null>(null)
+  const [batchResult, setBatchResult] = useState<{ total: number; successCount: number; failCount: number; skippedCount: number; canceled: boolean; fails: { name: string; error: string }[]; skippedIdentical: number; copied: number; overwritten: number; notes: string[]; needAvatarCount: number } | null>(null)
   // UEX-P1-17：同名冲突策略（默认另存副本；「覆盖原卡」仅用户显式选择）
   const [importConflict, setImportConflict] = useState<CharacterImportConflictPolicy>(loadImportConflict)
   // UEX-P2-04：「取消导入」按钮的瞬时状态（点击后变「正在取消…」并禁用，批次结束后复位）
   const [canceling, setCanceling] = useState(false)
+  // 拖拽导入状态（用深度计数避免经过子元素时遮罩闪烁）
+  const [dragActive, setDragActive] = useState(false)
+  const dragDepthRef = useRef(0)
 
   const deferredSearch = useDeferredValue(search)
 
@@ -144,6 +168,20 @@ export function CharactersPage() {
     setCanceling(false)
   }, [importingBatch])
 
+  // 窗口失焦或拖拽结束时复位拖拽遮罩，防止拖出窗口后遮罩残留
+  useEffect(() => {
+    const resetDrag = () => {
+      dragDepthRef.current = 0
+      setDragActive(false)
+    }
+    window.addEventListener("blur", resetDrag)
+    window.addEventListener("dragend", resetDrag)
+    return () => {
+      window.removeEventListener("blur", resetDrag)
+      window.removeEventListener("dragend", resetDrag)
+    }
+  }, [])
+
   const batchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // UEX-P2-04：导入进行中禁用所有导入入口（防重入；主进程另有「已有导入任务进行中」兜底）
@@ -160,38 +198,114 @@ export function CharactersPage() {
     }
   }, [cancelImportBatch])
 
-  const handleBatchImport = async () => {
+  const handleImport = useCallback(async (sourcePaths?: string[]) => {
     // UEX-P1-17：冲突策略透传（默认另存副本；「覆盖原卡」仅在选项里显式选定）
-    const result = await importBatch(importConflict)
-    if (result) {
-      const fails = (result.results || [])
-        .filter(r => !r.success)
-        .map(r => ({ name: r.name, error: r.error || "未知错误" }))
-      // UEX-P1-17：查重/冲突明细（「已存在相同角色：X」/「已另存副本：…」/「已覆盖同名角色：…」）
-      const notes = (result.results || [])
-        .filter(r => r.outcome && r.outcome !== "imported" && r.note)
-        .map(r => r.note as string)
-      const canceled = !!result.canceled
-      const skippedIdentical = result.skippedIdentical ?? 0
-      setBatchResult({
-        total: result.total || 0,
-        successCount: result.successCount || 0,
-        failCount: result.failCount || 0,
-        skippedCount: result.skippedCount ?? Math.max(0, (result.total || 0) - (result.successCount || 0) - (result.failCount || 0) - skippedIdentical),
-        canceled,
-        fails,
-        skippedIdentical,
-        copied: result.copied ?? 0,
-        overwritten: result.overwritten ?? 0,
-        notes,
-      })
-      if (batchTimerRef.current) clearTimeout(batchTimerRef.current)
-      // M4：有失败时结果条保持可见，便于阅读原因；UEX-P2-04：取消汇总同样不自动消失
-      if (!canceled && fails.length === 0) {
-        batchTimerRef.current = setTimeout(() => setBatchResult(null), 8000)
-      }
+    const result = await importCards(importConflict, sourcePaths)
+    if (!result) return
+    const total = result.total || 0
+    const successCount = result.successCount || 0
+    const failCount = result.failCount || 0
+    const canceled = !!result.canceled
+    // 单张完成（成功/跳过相同/失败）或单张未落盘取消已由 store 给出更精准的提示/弹窗，不再叠一层「批量导入完成」条
+    const showBatchBanner = total > 1 || (canceled && (total > 1 || successCount > 0 || failCount > 0))
+    if (!showBatchBanner) {
+      setBatchResult(null)
+      return
     }
-  }
+    const fails = (result.results || [])
+      .filter(r => !r.success)
+      .map(r => ({ name: r.name, error: r.error || "未知错误" }))
+    // UEX-P1-17：查重/冲突明细（「已存在相同角色：X」/「已另存副本：…」/「已覆盖同名角色：…」）
+    const notes = (result.results || [])
+      .filter(r => r.outcome && r.outcome !== "imported" && r.note)
+      .map(r => r.note as string)
+    const skippedIdentical = result.skippedIdentical ?? 0
+    const needAvatarCount = (result.results || []).filter(r => r.success && r.needAvatar).length
+    setBatchResult({
+      total,
+      successCount,
+      failCount,
+      skippedCount: result.skippedCount ?? Math.max(0, total - successCount - failCount - skippedIdentical),
+      canceled,
+      fails,
+      skippedIdentical,
+      copied: result.copied ?? 0,
+      overwritten: result.overwritten ?? 0,
+      notes,
+      needAvatarCount,
+    })
+    if (batchTimerRef.current) clearTimeout(batchTimerRef.current)
+    // M4：有失败时结果条保持可见，便于阅读原因；UEX-P2-04：取消汇总同样不自动消失
+    if (!canceled && fails.length === 0) {
+      batchTimerRef.current = setTimeout(() => setBatchResult(null), 8000)
+    }
+  }, [importCards, importConflict])
+
+  const handleDragEnter = useCallback((e: DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(e)) return
+    e.preventDefault()
+    dragDepthRef.current += 1
+    setDragActive(true)
+  }, [])
+
+  const handleDragOver = useCallback((e: DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(e)) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = importBusy ? "none" : "copy"
+  }, [importBusy])
+
+  const handleDragLeave = useCallback((e: DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(e)) return
+    e.preventDefault()
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1)
+    if (dragDepthRef.current === 0) setDragActive(false)
+  }, [])
+
+  const handleDrop = useCallback((e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    e.stopPropagation()
+    dragDepthRef.current = 0
+    setDragActive(false)
+    if (importBusy) {
+      useToastStore.getState().push({ variant: "info", title: "已有导入任务进行中，请稍候", durationMs: 2500 })
+      return
+    }
+    const files = Array.from(e.dataTransfer?.files ?? [])
+    if (files.length === 0) return
+
+    const validPaths: string[] = []
+    let unsupportedCount = 0
+    let missingPathCount = 0
+
+    for (const file of files) {
+      const resolvedPath = resolveDroppedFilePath(file)
+      const checkName = resolvedPath || file.name
+      if (!isSupportedCardFile(checkName)) {
+        unsupportedCount += 1
+        continue
+      }
+      if (!resolvedPath) {
+        missingPathCount += 1
+        continue
+      }
+      validPaths.push(resolvedPath)
+    }
+
+    const uniquePaths = Array.from(new Set(validPaths))
+    if (uniquePaths.length === 0) {
+      if (missingPathCount > 0) {
+        useToastStore.getState().push({ variant: "error", title: "无法读取拖拽文件路径，请点击「导入角色卡」选择文件" })
+      } else if (unsupportedCount > 0) {
+        useToastStore.getState().push({ variant: "error", title: "仅支持导入 PNG 或 JSON 格式的角色卡文件" })
+      }
+      return
+    }
+
+    if (unsupportedCount > 0) {
+      useToastStore.getState().push({ variant: "info", title: `已忽略 ${unsupportedCount} 个非 PNG / JSON 文件`, durationMs: 3000 })
+    }
+    void handleImport(uniquePaths)
+  }, [importBusy, handleImport])
 
   // 网格布局类：小/中/大卡片使用不同断点列数（VirtuosoGrid 已弃用——
   // 其对不等高卡片会滚动错位闪烁；直接渲染全部卡片，数量不大时更稳）
@@ -201,12 +315,37 @@ export function CharactersPage() {
     lg: "grid-cols-1 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-4",
   }[cardSize]
 
+  const progressPercent = importProgress && importProgress.total > 0
+    ? Math.min(100, Math.round((importProgress.current / importProgress.total) * 100))
+    : 0
+
   return (
-    <div className="flex-1 flex flex-col overflow-hidden">
+    <div
+      className="relative flex-1 flex flex-col overflow-hidden"
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      {dragActive && (
+        <div
+          className="pointer-events-none absolute inset-3 z-40 flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-tavern-accent bg-tavern-bg/90 backdrop-blur-sm animate-fade-in"
+          data-testid="character-drop-overlay"
+        >
+          <div className="w-14 h-14 rounded-2xl bg-tavern-accent-soft text-tavern-accent flex items-center justify-center">
+            <Upload className="w-7 h-7" />
+          </div>
+          <div className="text-base font-semibold text-tavern-text">松开即可导入角色卡</div>
+          <div className="text-xs text-tavern-text-muted">
+            支持 PNG / JSON 格式，可一次拖入多个文件 · 同名冲突：{importConflict === "overwrite" ? "覆盖原卡" : "另存副本"}
+          </div>
+        </div>
+      )}
+
       {importError && (
-        <div className="flex items-center gap-2 px-4 py-2 bg-tavern-danger/10 border-b border-tavern-danger/30 text-tavern-danger text-sm animate-fade-in">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span className="flex-1">{importError}</span>
+        <div className="flex items-start gap-2 px-4 py-2 bg-tavern-danger/10 border-b border-tavern-danger/30 text-tavern-danger text-sm animate-fade-in">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span className="flex-1 whitespace-pre-line">{importError}</span>
           <button onClick={() => useCharacterStore.setState({ importError: null })} className="p-0.5 hover:opacity-70">
             <X className="w-3.5 h-3.5" />
           </button>
@@ -265,6 +404,11 @@ export function CharactersPage() {
                 （{[...batchResult.fails.map(f => `${f.name}：${f.error}`), ...batchResult.notes].join("；")}）
               </span>
             )}
+            {batchResult.needAvatarCount > 0 && (
+              <span className="ml-1 text-tavern-text-muted">
+                （其中 {batchResult.needAvatarCount} 个暂无封面，可在卡片编辑中补充）
+              </span>
+            )}
           </span>
           <button onClick={() => setBatchResult(null)} className="p-0.5 hover:opacity-70">
             <X className="w-3.5 h-3.5" />
@@ -284,7 +428,11 @@ export function CharactersPage() {
                 <CheckCircle className="w-4 h-4 text-emerald-500" />
               )}
               <span className="text-tavern-text-soft">
-                导入中 <strong>{importProgress.current}</strong> / {importProgress.total}
+                {importProgress.total === 1 ? (
+                  "正在导入角色卡…"
+                ) : (
+                  <>导入中 <strong>{importProgress.current}</strong> / {importProgress.total}</>
+                )}
               </span>
             </div>
             <span className={cn(
@@ -299,7 +447,7 @@ export function CharactersPage() {
                 onClick={handleCancelImport}
                 disabled={canceling}
                 className="btn-secondary text-xs px-2.5 py-1 ml-2 shrink-0 text-tavern-danger border-tavern-danger/40 hover:bg-tavern-danger/10 disabled:opacity-50 disabled:cursor-not-allowed"
-                title="取消本次批量导入，已导入的角色会保留"
+                title="取消本次导入，已导入的角色会保留"
               >
                 {canceling ? "正在取消…" : "取消导入"}
               </button>
@@ -309,7 +457,7 @@ export function CharactersPage() {
             <div
               className="h-full rounded-full transition-all duration-300 ease-out"
               style={{
-                width: `${Math.round((importProgress.current / importProgress.total) * 100)}%`,
+                width: `${progressPercent}%`,
                 background: importProgress.status === "error"
                   ? "linear-gradient(90deg, #ef4444, #f87171)"
                   : "linear-gradient(90deg, #d4a574, #e8b88a)",
@@ -317,12 +465,12 @@ export function CharactersPage() {
             />
           </div>
           <div className="text-xs text-tavern-text-muted text-right mt-0.5">
-            {Math.round((importProgress.current / importProgress.total) * 100)}%
+            {progressPercent}%
           </div>
         </div>
       )}
 
-      {/* C-01：900×600 最小窗口下顶栏不换行——标题/主按钮禁止折行，导入类按钮文字在窄窗口收起为图标（保留 title 提示） */}
+      {/* 顶栏操作区：PNG 与 JSON（含单张与多选批量）合为一个「导入角色卡」入口，900×600 最小窗口下保持完整文字不换行 */}
       <header className="flex items-center justify-between gap-3 px-4 h-14 border-b border-tavern-border-soft bg-tavern-bg-soft shrink-0">
         <h1 className="shrink-0 whitespace-nowrap font-display text-lg font-bold">角色管理</h1>
         <div className="flex shrink-0 items-center gap-2">
@@ -342,18 +490,15 @@ export function CharactersPage() {
             <option value="copy">同名冲突：另存副本</option>
             <option value="overwrite">同名冲突：覆盖原卡</option>
           </select>
-          <button onClick={() => importPng(importConflict)} disabled={importBusy} className="btn-secondary whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed" title="导入 PNG 角色卡">
-            <FileUp className="w-4 h-4" />
-            <span className="hidden lg:inline">PNG</span>
-          </button>
-          <button onClick={() => importJson(importConflict)} disabled={importBusy} className="btn-secondary whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed" title="导入 JSON 角色卡">
+          {/* 统一导入入口：支持 PNG / JSON，单选或多选批量，并支持拖拽文件到页面 */}
+          <button
+            onClick={() => void handleImport()}
+            disabled={importBusy}
+            className="btn-secondary whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+            title="导入 PNG / JSON 角色卡（支持多选，也可直接拖入文件）"
+          >
             <Upload className="w-4 h-4" />
-            <span className="hidden lg:inline">JSON</span>
-          </button>
-          {/* UEX-P2-04：导入进行中禁用导入入口（防重入） */}
-          <button onClick={handleBatchImport} disabled={importBusy} className="btn-secondary whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed" title="批量导入角色卡">
-            <FileStack className="w-4 h-4" />
-            <span className="hidden lg:inline">批量导入</span>
+            <span>导入角色卡</span>
           </button>
         </div>
       </header>
@@ -429,15 +574,20 @@ export function CharactersPage() {
             className="h-full"
             icon={<Users className="w-8 h-8" />}
             title="还没有角色"
-            description="制作你的第一张角色卡，或从 SillyTavern 导入角色卡"
+            description="制作你的第一张角色卡，或导入 / 拖入 PNG、JSON 角色卡（支持多选）"
             action={
               <div className="flex gap-2">
                 <button className="btn-primary" onClick={() => navigate('/character-create')}>
                   <Wand2 className="w-4 h-4" />
                   制作角色卡
                 </button>
-                <button className="btn-secondary disabled:opacity-50 disabled:cursor-not-allowed" disabled={importBusy} onClick={() => importPng(importConflict)}>
-                  <FileUp className="w-4 h-4" />
+                <button
+                  className="btn-secondary disabled:opacity-50 disabled:cursor-not-allowed"
+                  disabled={importBusy}
+                  onClick={() => void handleImport()}
+                  title="导入 PNG / JSON 角色卡（支持多选，也可直接拖入文件）"
+                >
+                  <Upload className="w-4 h-4" />
                   导入角色卡
                 </button>
               </div>

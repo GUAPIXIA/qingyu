@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { IPC_EVENTS } from '../shared/ipc-channels'
 import type { ChatTaskAPI } from '../shared/ipc-api'
 import type {
@@ -136,7 +136,8 @@ const chatApi: ChatAPI = {
   commitFeatureResult: (characterId, sessionId, input) => ipcRenderer.invoke('chat:commitFeatureResult', characterId, sessionId, input),
   listSessions: (characterId) => ipcRenderer.invoke('chat:listSessions', characterId),
   createSession: (characterId, title, personaId, lorebookIds) => ipcRenderer.invoke('chat:createSession', characterId, title, personaId, lorebookIds),
-  deleteSession: (characterId, sessionId) => ipcRenderer.invoke('chat:deleteSession', characterId, sessionId),
+  forkSession: (characterId, sourceSessionId, branchMessageId, opts) => ipcRenderer.invoke('chat:forkSession', characterId, sourceSessionId, branchMessageId, opts),
+  deleteSession: (characterId, sessionId, opts) => ipcRenderer.invoke('chat:deleteSession', characterId, sessionId, opts),
   renameSession: (characterId, sessionId, title) => ipcRenderer.invoke('chat:renameSession', characterId, sessionId, title),
   updateSession: (characterId, sessionId, updates) => ipcRenderer.invoke('chat:updateSession', characterId, sessionId, updates),
   updateSessionIfMemoryVersion: (characterId, sessionId, expectedVersion, updates, source) => ipcRenderer.invoke('chat:updateSessionIfMemoryVersion', characterId, sessionId, expectedVersion, updates, source),
@@ -236,7 +237,7 @@ const presetApi: PresetAPI = {
   save: (preset) => ipcRenderer.invoke('preset:save', preset),
   delete: (id) => ipcRenderer.invoke('preset:delete', id),
   importJson: (sourcePath) => ipcRenderer.invoke('preset:importJson', sourcePath),
-  exportJson: (id, targetPath) => ipcRenderer.invoke('preset:exportJson', id, targetPath),
+  exportJson: (id, targetPath, format) => ipcRenderer.invoke('preset:exportJson', id, targetPath, format),
 }
 
 // ---- TTS ----
@@ -268,6 +269,7 @@ const imageGenApi: ImageGenAPI = {
 const fileApi: FileAPI = {
   selectImage: () => ipcRenderer.invoke('file:selectImage'),
   readImageAsBase64: (path) => ipcRenderer.invoke('file:readImageBase64', path),
+  getPathForFile: (file) => webUtils.getPathForFile(file),
 }
 
 // ---- 字体 ----
@@ -353,7 +355,8 @@ const groupApi: GroupChatAPI = {
   delete: (id) => ipcRenderer.invoke('group:delete', id),
   listSessions: (groupId) => ipcRenderer.invoke('group:listSessions', groupId),
   createSession: (groupId) => ipcRenderer.invoke('group:createSession', groupId),
-  deleteSession: (groupId, sessionId) => ipcRenderer.invoke('group:deleteSession', groupId, sessionId),
+  forkSession: (groupId, sourceSessionId, branchMessageId, opts) => ipcRenderer.invoke('group:forkSession', groupId, sourceSessionId, branchMessageId, opts),
+  deleteSession: (groupId, sessionId, opts) => ipcRenderer.invoke('group:deleteSession', groupId, sessionId, opts),
   renameSession: (groupId, sessionId, title) => ipcRenderer.invoke('group:renameSession', groupId, sessionId, title),
   listMessages: (groupId, sessionId) => ipcRenderer.invoke('group:listMessages', groupId, sessionId),
   saveMessage: (groupId, sessionId, msg) => ipcRenderer.invoke('group:saveMessage', groupId, sessionId, msg),

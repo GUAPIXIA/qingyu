@@ -101,17 +101,32 @@ export interface ModelRequest {
   maxTokens: number
   apiKey?: string
   baseUrl?: string
+  promptCaching?: boolean
 }
 
 export interface ModelCallbacks {
   onChunk(delta: string): void
-  onUsage?(usage: { promptTokens: number; completionTokens: number; totalTokens: number }): void
+  onUsage?(usage: {
+    promptTokens: number
+    completionTokens: number
+    totalTokens: number
+    reasoningTokens?: number
+    cacheReadTokens?: number
+    cacheWriteTokens?: number
+  }): void
 }
 
 export interface ModelResult {
   finishReason?: import('../../shared/types').AIFinishReason
   text: string
-  usage?: { promptTokens: number; completionTokens: number; totalTokens: number }
+  usage?: {
+    promptTokens: number
+    completionTokens: number
+    totalTokens: number
+    reasoningTokens?: number
+    cacheReadTokens?: number
+    cacheWriteTokens?: number
+  }
 }
 
 export interface ModelPort {
@@ -140,9 +155,15 @@ export interface UsageRecorderPort {
     characterId: string
     sessionId: string
     model: string
+    provider?: import('../../shared/types').ProviderType
     inputChars: number
     outputChars: number
     totalChars: number
+    promptTokens?: number
+    completionTokens?: number
+    cacheReadTokens?: number
+    cacheWriteTokens?: number
+    reasoningTokens?: number
   }): Promise<unknown> | unknown
 }
 
