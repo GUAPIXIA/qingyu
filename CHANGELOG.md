@@ -2,6 +2,38 @@
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-10
+
+### 新增（条目化 Prompt 编排器与 SillyTavern 现代预设双向兼容）
+
+- **模块化 Prompt 编排模型**：新增 `shared/chat-core/promptComposer.ts` 与 `shared/stPresetAdapter.ts`，支持 `promptEntries[]` 条目化编排（独立开关、拖拽排序、指定 `system / user / assistant` 角色、相对顺序或 `in-chat @ depth` 深度插入）以及高频社区宏（`{{original}}`、`{{lastUserMessage}}`、`{{lastCharMessage}}`、`{{random::...}}`、`{{pick::...}}`、`{{roll:...}}` 等）。
+- **ST 现代预设双向兼容与 Assistant Prefill**：完整兼容导入/导出 SillyTavern Chat Completion 现代预设 JSON（导入时默认将 `maxTokens` 置 `0` 以沿用轻语动态输出预算并提示原上限）；支持末尾回复预填（Assistant Prefill），并在 Claude / OpenAI / Gemini 适配器内提供扩展思考冲突前置剥离与 400 无感降级保护。
+- **预设页与快捷设置接入**：新增 `PromptEntryList` / `PromptEntryEditor` / `PromptOrderPreviewModal`，支持条目开关、编辑与组装顺序实时预览；对话页「快捷设置」同步提供常用条目快捷开关。
+
+### 新增（安全沙箱化前端美化卡与动态状态面板）
+
+- **双轨状态与前端渲染**：新增 `shared/chat-core/statusWidget.ts`、`widgetExtractor.ts` 与 `widgetSandboxHtml.ts`：
+  - **轨 A（原生动态状态面板）**：升级顶部悬浮 `StatusBar` 与 `NativeStatusCard`，结构化展示分组属性、进度条、标签与折叠详情；
+  - **轨 B（严隔离前端美化卡）**：新增独立 `qingyu-widget://` 自定义协议 + 严格 CSP + 无同源 `sandbox="allow-scripts"` iframe（`SandboxWidgetFrame`），支持社区 HTML/CSS/可选 JS 前端卡渲染（含最高 `8000px` 自适应高度、角色级脚本信任授权、悬停极简控制胶囊与 TTS 朗读自动去噪）。
+- **社区 ST 前端卡兼容**：支持解析 ST 角色卡 `extensions.regex_scripts` 展示层正则与开场白/回复内嵌 HTML 片段，流式输出阶段提供未闭合防抖占位，绝不改写本地原始消息文本。
+
+### 新增（单聊与群聊可视化对话分支树）
+
+- **零迁移会话即分支与原子分叉**：新增 `shared/chat-core/branchTree.ts` 及主进程原子 `chat:forkSession` / `group:forkSession`（为分支消息分配独立新 ID 并记录 `originMessageId` 稳定溯源、重映射 `replyToId`、支持防剧透长记忆智能继承，以及默认安全重挂 / 可选级联删除）。
+- **极简自上而下 Git-Graph 垂直轨道**：新增 `BranchTreeModal`、`BranchRailCell` 与 `BranchCompareDrawer`，采用纯 SVG 自上而下垂直泳道轨道（主干固定左列、子支 45° 向下分出、当前激活轨迹高对比双层描边、默认持久化「仅当前树」筛选），支持任意消息一键分叉、气泡内 `⑂ N 个分支` 快捷切换胶囊及 LCA 最近公共祖先双支并排对比。
+- **快捷设置与群聊对齐**：将分支树入口收敛至「快捷设置 → 对话操作」、会话下拉底部与快捷键 `Ctrl+Shift+B`，单聊与群聊体验完全对齐；移除易与分叉混淆的冗余「设为存档点」入口，同时优化快捷设置抽屉滚动与单层卡片分区视觉。
+
+### 新增（角色局部正则、`promptOnly` 双轨正则与深度窗口）
+
+- **三轨阶段分离**：扩展 `RegexRule.stage` 为 `text`（保存时改写原文）/ `markdown`（仅显示层渲染）/ `prompt`（仅发给 AI 前无损清洗），并支持 `characterId` 角色隔离、`minDepth / maxDepth` 深度窗口、`trimStrings` 与 `{{match}}`；ST 角色卡导入自动映射 `markdownOnly` 与 `promptOnly` 脚本。
+- **单/群聊无损清洗与联动清理**：单聊 `contextBuilder.ts`、群聊 `groupChatContext.ts` 与「查看上下文」预览统一按倒序深度执行 `prompt` 轨正则，剥离旧楼层状态栏/提示块且绝不修改落盘原文；删除角色时主进程 `character:delete` 自动联动清理该角色专属正则。
+- **正则管理页升级**：`RegexPage.tsx` 新增三轨阶段切换、角色作用范围选择、深度窗口配置与按指定深度实时预览测试。
+
+### 新增（自动前缀缓存与精确 Token 纯计量看板）
+
+- **零配置自动前缀缓存（Prompt Caching）**：默认开启（`settings.promptCachingEnabled !== false`，可在「设置 → 生成规划」或用量页顶栏一键切换）；Claude 与 OpenRouter Claude 适配器自动在 `system` 与稳定历史锚点注入 `cache_control: { type: 'ephemeral' }`，遇到不支持缓存断点的第三方中转站报 400 时在首包前自动剥离重试（零重复计费）。
+- **全平台缓存命中解析与纯计量看板**：统一解析 Claude（`cache_read_input_tokens` / `cache_creation_input_tokens`）、OpenAI（`prompt_tokens_details.cached_tokens`）、DeepSeek（`prompt_cache_hit_tokens`）与 Gemini（`usageMetadata.cachedContentTokenCount`），在单聊、群聊与主进程任务链路完整落盘（100% 兼容历史纯字符记录）；升级 `UsagePage.tsx` 为纯计量看板，展示总 Token（输入/输出/推理）、前缀缓存命中率进度条、字符数、调用次数、`Token / 字符` 日趋势图切换及含精确 Token 列的 CSV 导出。
+
 ## [0.24.0] - 2026-12-06
 
 ### 新增（对话 API 代理配置、单连接覆盖与不可达自动回退直连）
