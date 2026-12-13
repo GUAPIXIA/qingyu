@@ -391,7 +391,7 @@ export function UsagePage() {
                       type="button"
                       onClick={() => setChartMetricOverride(opt.value)}
                       className={cn(
-                        'rounded px-2 py-0.5 transition-colors',
+                        'rounded-[calc(0.375rem_-_1px)] px-2 py-0.5 transition-colors',
                         activeChartMetric === opt.value
                           ? 'bg-tavern-accent text-white font-medium'
                           : 'text-tavern-text-muted hover:text-tavern-text',
@@ -462,7 +462,7 @@ export function UsagePage() {
                 key={opt.value}
                 onClick={() => setGroupBy(opt.value)}
                 className={cn(
-                  'px-3 py-1.5 rounded-md text-sm transition-colors',
+                  'px-3 py-1.5 rounded text-sm transition-colors',
                   groupBy === opt.value ? 'bg-tavern-accent text-white' : 'text-tavern-text-muted hover:text-tavern-text',
                 )}
               >
@@ -476,7 +476,7 @@ export function UsagePage() {
                 key={opt.value}
                 onClick={() => setTimeRange(opt.value)}
                 className={cn(
-                  'px-3 py-1.5 rounded-md text-sm transition-colors',
+                  'px-3 py-1.5 rounded text-sm transition-colors',
                   timeRange === opt.value ? 'bg-tavern-bg-hover text-tavern-text' : 'text-tavern-text-muted hover:text-tavern-text',
                 )}
               >

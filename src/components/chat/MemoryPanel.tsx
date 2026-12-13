@@ -290,7 +290,7 @@ export function MemoryPanel({
                         aria-pressed={memoryMode === option.value}
                         onClick={() => onSetMemoryMode(option.value, memoryInterval)}
                         className={cn(
-                          'rounded-md px-2 py-2 text-left transition-colors',
+                          'rounded px-2 py-2 text-left transition-colors',
                           memoryMode === option.value
                             ? 'bg-tavern-bg-card text-tavern-text shadow-sm ring-1 ring-tavern-border-soft'
                             : 'text-tavern-text-muted hover:text-tavern-text-soft'
@@ -426,7 +426,7 @@ export function MemoryPanel({
                           event.preventDefault()
                           void handleAddFact()
                         }}
-                        className="mb-2 rounded-lg border border-tavern-accent/30 bg-tavern-accent-soft/40 p-2"
+                        className="mb-2 rounded-md border border-tavern-accent/30 bg-tavern-accent-soft/40 p-2"
                       >
                         <label className="mb-1 block text-[10px] font-medium text-tavern-text-soft">新增事实</label>
                         <textarea
@@ -474,7 +474,7 @@ export function MemoryPanel({
                               event.preventDefault()
                               void handleSaveFact()
                             }}
-                            className="rounded-lg border border-tavern-accent/30 bg-tavern-accent-soft/40 p-2"
+                            className="rounded-md border border-tavern-accent/30 bg-tavern-accent-soft/40 p-2"
                           >
                             {factEditor.kind === 'structured' ? (
                               <div className="grid grid-cols-2 gap-1.5">

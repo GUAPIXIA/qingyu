@@ -311,7 +311,7 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
                           aria-pressed={imageSelfMode === item.value}
                           onClick={() => setImageSelfMode(item.value)}
                           className={cn(
-                            'rounded-lg px-1 py-1.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tavern-accent/40',
+                            'rounded-md px-1 py-1.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tavern-accent/40',
                             imageSelfMode === item.value
                               ? 'bg-tavern-accent-soft text-tavern-accent'
                               : 'text-tavern-text-muted hover:bg-tavern-bg-hover hover:text-tavern-text',
@@ -326,7 +326,7 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
 
                   <button
                     type="button"
-                    className="flex w-full items-center justify-between rounded-xl border border-dashed border-tavern-border px-3 py-2 text-left transition-colors hover:border-tavern-accent/60 hover:bg-tavern-accent-soft"
+                    className="flex w-full items-center justify-between rounded-lg border border-dashed border-tavern-border px-3 py-2 text-left transition-colors hover:border-tavern-accent/60 hover:bg-tavern-accent-soft"
                     onClick={() => {
                       const command = '/imagine '
                       setText(command)
@@ -473,7 +473,7 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
                       </div>
                     </div>
 
-                    <div className="mt-3.5 rounded-xl border border-tavern-border-soft bg-tavern-bg-soft/45 p-3">
+                    <div className="mt-3.5 rounded-lg border border-tavern-border-soft bg-tavern-bg-soft/45 p-3">
                       <ContinueTierControl
                         title="本次续写长度"
                         icon={<AlignLeft className="h-3.5 w-3.5" aria-hidden />}

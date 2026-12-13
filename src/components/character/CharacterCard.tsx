@@ -313,13 +313,13 @@ function CharacterCardImpl({ character, onEdit, onDelete, onChat, onDetail, view
               {showMenu && (
                 <div className="mx-2 mb-1 bg-tavern-bg-hover/50 rounded p-1 space-y-1">
                   {/* UEX-P1-18：await 导出结果 + 进行中态（转圈/禁用/防重入） */}
-                  <button onClick={(e) => { e.stopPropagation(); handleExport('png') }} disabled={exporting !== null} className="w-full px-2 py-1 text-left hover:bg-tavern-bg-hover rounded text-xs flex items-center gap-1.5 disabled:opacity-50">
+                  <button onClick={(e) => { e.stopPropagation(); handleExport('png') }} disabled={exporting !== null} className="w-full px-2 py-1 text-left hover:bg-tavern-bg-hover rounded-sm text-xs flex items-center gap-1.5 disabled:opacity-50">
                     {exporting === 'png' && <Loader2 className="w-3 h-3 animate-spin" />}PNG
                   </button>
-                  <button onClick={(e) => { e.stopPropagation(); handleExport('json') }} disabled={exporting !== null} className="w-full px-2 py-1 text-left hover:bg-tavern-bg-hover rounded text-xs flex items-center gap-1.5 disabled:opacity-50">
+                  <button onClick={(e) => { e.stopPropagation(); handleExport('json') }} disabled={exporting !== null} className="w-full px-2 py-1 text-left hover:bg-tavern-bg-hover rounded-sm text-xs flex items-center gap-1.5 disabled:opacity-50">
                     {exporting === 'json' && <Loader2 className="w-3 h-3 animate-spin" />}JSON
                   </button>
-                  <button onClick={(e) => { e.stopPropagation(); handleExport('cover') }} disabled={exporting !== null} className="w-full px-2 py-1 text-left hover:bg-tavern-bg-hover rounded text-xs flex items-center gap-1.5 disabled:opacity-50">
+                  <button onClick={(e) => { e.stopPropagation(); handleExport('cover') }} disabled={exporting !== null} className="w-full px-2 py-1 text-left hover:bg-tavern-bg-hover rounded-sm text-xs flex items-center gap-1.5 disabled:opacity-50">
                     {exporting === 'cover' && <Loader2 className="w-3 h-3 animate-spin" />}封面图片
                   </button>
                 </div>
@@ -437,7 +437,7 @@ function CharacterCardImpl({ character, onEdit, onDelete, onChat, onDetail, view
           onClick={() => onDetail?.(character)}
         >
           <div className="shrink-0 relative">
-            {renderAvatar('w-20 h-28 rounded-lg overflow-hidden')}
+            {renderAvatar('w-20 h-28 rounded-md overflow-hidden')}
             <button
               onClick={(e) => { e.stopPropagation(); togglePin(character.id) }}
               className={cn(

@@ -316,7 +316,8 @@ body {
       justify-content: space-between;
       gap: 0.625rem;
       padding: 0.375rem 0.625rem;
-      border-radius: 0.5rem;
+      /* 嵌套圆角：picker R=0.75rem，描边1px+内间距0.25rem → d≤0.5R，r=R−d */
+      border-radius: calc(0.5rem - 1px);
       background-color: transparent;
       color: var(--tavern-text-soft);
       font-weight: 400;
@@ -1153,7 +1154,8 @@ body {
   gap: 4px;
   height: 30px;
   padding: 0 8px;
-  border-radius: 7px;
+  /* 嵌套圆角：R=9，描边1+内间距2 → d=3 ≤ 0.5R，r=R−d=6（与外弧共圆心） */
+  border-radius: 6px;
   font-size: 12px;
   font-weight: 500;
   line-height: 1;

@@ -337,7 +337,7 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
             >
               <button
                 role="menuitem"
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-tavern-text transition-colors hover:bg-tavern-bg-hover focus-visible:bg-tavern-bg-hover focus-visible:outline-none"
+                className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm text-tavern-text transition-colors hover:bg-tavern-bg-hover focus-visible:bg-tavern-bg-hover focus-visible:outline-none"
                 onClick={() => {
                   setImageContextMenu(null)
                   setShowImagePrompt(true)
@@ -348,7 +348,7 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
               </button>
               <button
                 role="menuitem"
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-tavern-text transition-colors hover:bg-tavern-bg-hover focus-visible:bg-tavern-bg-hover focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm text-tavern-text transition-colors hover:bg-tavern-bg-hover focus-visible:bg-tavern-bg-hover focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                 onClick={() => handleRegenerateGeneratedImage(imageContextMenu.imageIndex)}
                 disabled={regeneratingImageIndex !== null || !message.content.trim()}
                 title={!message.content.trim() ? '这张图片没有保存生图提示词' : undefined}
@@ -359,7 +359,7 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
               <div className="mx-2 border-t border-tavern-border-soft" />
               <button
                 role="menuitem"
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-tavern-danger transition-colors hover:bg-tavern-danger/10 focus-visible:bg-tavern-danger/10 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm text-tavern-danger transition-colors hover:bg-tavern-danger/10 focus-visible:bg-tavern-danger/10 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                 onClick={() => handleDeleteGeneratedImage(imageContextMenu.imageIndex)}
                 disabled={!character}
               >
@@ -650,7 +650,7 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
                               setShowBranchMenu(false)
                               onSwitchBranch?.(branchSession.id)
                             }}
-                            className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-tavern-bg-hover transition-colors"
+                            className="w-full text-left px-2 py-1.5 rounded-md hover:bg-tavern-bg-hover transition-colors"
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-xs font-medium text-tavern-text truncate">

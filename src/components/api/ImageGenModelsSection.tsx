@@ -754,7 +754,7 @@ export function ImageGenModelsSection() {
                         aria-pressed={role === choice.value}
                         onClick={() => setPromptBindingRole(target, choice.value)}
                         className={cn(
-                          'px-2 py-1 rounded-md text-[10px] transition-colors',
+                          'px-2 py-1 rounded-[calc(0.375rem_-_1px)] text-[10px] transition-colors',
                           role === choice.value
                             ? choice.value === 'negative'
                               ? 'bg-tavern-warning/15 text-tavern-warning'
@@ -883,7 +883,7 @@ export function ImageGenModelsSection() {
 
       {(workflowMessage || comfyForm?.workflowName) && (
         <div className={cn(
-          'text-xs rounded-lg px-2.5 py-2 border',
+          'text-xs rounded-md px-2.5 py-2 border',
           workflowMessage?.success !== false
             ? 'border-tavern-success/25 bg-tavern-success/10 text-tavern-success'
             : 'border-tavern-danger/25 bg-tavern-danger/10 text-tavern-danger',

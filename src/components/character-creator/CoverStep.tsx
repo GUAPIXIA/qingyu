@@ -131,7 +131,7 @@ export function CoverStep() {
             type="button"
             onClick={() => store.setCoverMode('upload')}
             className={cn(
-              'px-3 py-1.5 rounded-md text-sm transition-colors flex items-center gap-1.5',
+              'px-3 py-1.5 rounded text-sm transition-colors flex items-center gap-1.5',
               store.coverMode === 'upload' ? 'bg-tavern-bg-card shadow-sm text-tavern-accent' : 'text-tavern-text-muted',
             )}
           >
@@ -142,7 +142,7 @@ export function CoverStep() {
             type="button"
             onClick={() => store.setCoverMode('generate')}
             className={cn(
-              'px-3 py-1.5 rounded-md text-sm transition-colors flex items-center gap-1.5',
+              'px-3 py-1.5 rounded text-sm transition-colors flex items-center gap-1.5',
               store.coverMode === 'generate' ? 'bg-tavern-bg-card shadow-sm text-tavern-accent' : 'text-tavern-text-muted',
             )}
           >

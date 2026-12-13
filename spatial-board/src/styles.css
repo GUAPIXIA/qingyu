@@ -552,7 +552,7 @@ select:focus {
   width: 100%;
   padding: 6px 10px;
   border: none;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   color: var(--tavern-text-soft);
   font-size: 12px;
@@ -1626,7 +1626,7 @@ textarea:focus-visible,
 .top-actions .top-menu-trigger:last-child { color: var(--tavern-text-soft); }
 .top-file-menu { position: absolute; z-index: 40; right: 0; top: calc(100% + 10px); width: 220px; padding: 7px; border: 1px solid var(--tavern-border); border-radius: 11px; background: var(--tavern-bg-card); box-shadow: 0 18px 42px rgba(5, 4, 11, 0.45); }
 .top-file-menu .menu-heading { padding: 7px 10px 5px; color: var(--tavern-text-muted); font-size: 10px; font-weight: 700; letter-spacing: 0.12em; }
-.top-file-menu button { display: block; width: 100%; padding: 9px 10px; text-align: left; font-size: 12px; border: 0; border-radius: 7px; background: transparent; color: var(--tavern-text-soft); }
+.top-file-menu button { display: block; width: 100%; padding: 9px 10px; text-align: left; font-size: 12px; border: 0; border-radius: 5.5px; background: transparent; color: var(--tavern-text-soft); }
 .top-file-menu button:hover { color: var(--tavern-text); background: var(--tavern-bg-hover); }
 .top-file-menu .menu-divider { height: 1px; margin: 5px 3px; background: var(--tavern-border-soft); }
 

@@ -312,7 +312,7 @@ export function Sidebar() {
             aria-label={item.label}
             className={({ isActive }) =>
               cn(
-                'flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[12.5px] transition-colors',
+                'flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[12.5px] transition-colors',
                 isActive
                   ? 'bg-tavern-bg-hover text-tavern-text'
                   : 'text-tavern-text-soft hover:bg-tavern-bg-hover hover:text-tavern-text',

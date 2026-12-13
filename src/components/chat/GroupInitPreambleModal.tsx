@@ -533,7 +533,7 @@ export function GroupInitPreambleModal({
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
                 AI 正在融合角色初始环境…
               </div>
-              <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-tavern-bg p-3 font-mono text-xs leading-relaxed text-tavern-text-soft">
+              <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-tavern-bg p-3 font-mono text-xs leading-relaxed text-tavern-text-soft">
                 {sceneStream || '正在等待模型输出…'}
               </pre>
             </div>
@@ -634,7 +634,7 @@ export function GroupInitPreambleModal({
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
                 AI 正在撰写系统开场…
               </div>
-              <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-tavern-bg p-3 font-mono text-xs leading-relaxed text-tavern-text-soft">
+              <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-tavern-bg p-3 font-mono text-xs leading-relaxed text-tavern-text-soft">
                 {openingStream || '正在等待模型输出…'}
               </pre>
             </div>

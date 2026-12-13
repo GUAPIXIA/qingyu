@@ -133,7 +133,7 @@ export function BackgroundPanel({ open, onClose }: BackgroundPanelProps) {
                       : 'border-tavern-border-soft hover:border-tavern-border hover:shadow-sm'
                   )}
                 >
-                  <div className="w-full aspect-video rounded-md" style={{ background: g.css }} />
+                  <div className="w-full aspect-video rounded" style={{ background: g.css }} />
                   <span className="text-[10px] text-tavern-text-soft leading-none">{g.label}</span>
                 </button>
               ))}

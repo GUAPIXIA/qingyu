@@ -67,7 +67,7 @@ export function ImageGenerationPlaceholder({ stage }: { stage: ImageGenerationSt
       >
         <div
           data-testid="image-generation-icon"
-          className="relative grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl border border-tavern-border-soft bg-tavern-bg-soft"
+          className="relative grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-lg border border-tavern-border-soft bg-tavern-bg-soft"
         >
           <div className="absolute inset-0 animate-pulse bg-gradient-to-br from-tavern-accent/5 via-transparent to-tavern-accent/15" />
           <ImageIcon className="relative h-5 w-5 text-tavern-accent/65" aria-hidden />

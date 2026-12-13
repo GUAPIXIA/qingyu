@@ -67,7 +67,7 @@ export function ContextViewer({ open, onClose, character, preset }: ContextViewe
             type="button"
             onClick={() => setTab('messages')}
             className={cn(
-              'flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition-colors',
+              'flex items-center gap-2 rounded-[calc(0.5rem_-_1px)] px-3 py-2 text-xs font-medium transition-colors',
               tab === 'messages' ? 'bg-tavern-bg text-tavern-accent shadow-sm' : 'text-tavern-text-muted hover:text-tavern-text',
             )}
           >
@@ -77,7 +77,7 @@ export function ContextViewer({ open, onClose, character, preset }: ContextViewe
             type="button"
             onClick={() => setTab('lorebook')}
             className={cn(
-              'flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition-colors',
+              'flex items-center gap-2 rounded-[calc(0.5rem_-_1px)] px-3 py-2 text-xs font-medium transition-colors',
               tab === 'lorebook' ? 'bg-tavern-bg text-tavern-accent shadow-sm' : 'text-tavern-text-muted hover:text-tavern-text',
             )}
           >

@@ -932,7 +932,7 @@ TopP: <0-1>
                       <Copy className="w-3 h-3" /> 复制
                     </button>
                   </div>
-                  <div className="p-3 rounded-lg bg-tavern-bg-card border border-tavern-border-soft text-sm whitespace-pre-wrap max-h-56 overflow-y-auto">
+                  <div className="p-3 rounded-md bg-tavern-bg-card border border-tavern-border-soft text-sm whitespace-pre-wrap max-h-56 overflow-y-auto">
                     {testOutput}
                   </div>
                 </div>

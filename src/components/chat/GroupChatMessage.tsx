@@ -514,7 +514,7 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
                               setBranchMenuOpen(false)
                               onOpenBranchTree()
                             }}
-                            className="w-full px-2 py-1 rounded-lg text-[11px] font-medium text-tavern-accent hover:bg-tavern-accent/10 flex items-center gap-1.5 transition-colors"
+                            className="w-full px-2 py-1 rounded-[calc(0.5rem_-_1px)] text-[11px] font-medium text-tavern-accent hover:bg-tavern-accent/10 flex items-center gap-1.5 transition-colors"
                           >
                             <GitBranch className="w-3 h-3" />
                             <span>打开剧情分支树</span>

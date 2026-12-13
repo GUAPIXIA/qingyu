@@ -117,7 +117,7 @@ export function LorebookDebugPanel({ live, preview }: LorebookDebugPanelProps) {
           disabled={!live}
           onClick={() => setSource('live')}
           className={cn(
-            'flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition-colors',
+            'flex items-center gap-2 rounded-md px-3 py-2 text-xs font-medium transition-colors',
             source === 'live' ? 'bg-tavern-bg text-tavern-accent shadow-sm' : 'text-tavern-text-muted hover:text-tavern-text',
             !live && 'cursor-not-allowed opacity-40',
           )}
@@ -130,7 +130,7 @@ export function LorebookDebugPanel({ live, preview }: LorebookDebugPanelProps) {
           disabled={!preview}
           onClick={() => setSource('preview')}
           className={cn(
-            'flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition-colors',
+            'flex items-center gap-2 rounded-md px-3 py-2 text-xs font-medium transition-colors',
             source === 'preview' ? 'bg-tavern-bg text-tavern-accent shadow-sm' : 'text-tavern-text-muted hover:text-tavern-text',
             !preview && 'cursor-not-allowed opacity-40',
           )}
@@ -188,7 +188,7 @@ export function LorebookDebugPanel({ live, preview }: LorebookDebugPanelProps) {
               type="button"
               onClick={() => setFilter(value)}
               className={cn(
-                'shrink-0 rounded-md px-2.5 py-1.5 text-[11px] transition-colors',
+                'shrink-0 rounded px-2.5 py-1.5 text-[11px] transition-colors',
                 filter === value ? 'bg-tavern-bg text-tavern-text shadow-sm' : 'text-tavern-text-muted hover:text-tavern-text',
               )}
             >

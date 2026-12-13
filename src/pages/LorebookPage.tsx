@@ -728,7 +728,7 @@ export function LorebookPage() {
                       </summary>
                       <div className="absolute left-0 top-full z-20 mt-1 flex w-max flex-col gap-1 rounded-lg border border-tavern-border-soft bg-tavern-bg-card p-1.5 shadow-xl">
                         <button
-                          className="btn-secondary w-full justify-start whitespace-nowrap px-2.5 py-1.5 text-xs"
+                          className="btn-secondary w-full justify-start whitespace-nowrap rounded px-2.5 py-1.5 text-xs"
                           disabled={selected.entries.length === 0}
                           onClick={() => setKeywordLocalizationOpen(true)}
                           title="使用当前聊天模型为英文条目生成中文触发词；无需语义索引"
@@ -737,7 +737,7 @@ export function LorebookPage() {
                           生成中文触发词
                         </button>
                         <button
-                          className="btn-secondary w-full justify-start whitespace-nowrap px-2.5 py-1.5 text-xs"
+                          className="btn-secondary w-full justify-start whitespace-nowrap rounded px-2.5 py-1.5 text-xs"
                           disabled={selected.entries.length === 0}
                           onClick={() => setKeywordEnrichOpen(true)}
                           title="使用当前聊天模型从条目正文提取实体、别名与跨语言关键词（阶段4 enrichment 管线）；无需语义索引"

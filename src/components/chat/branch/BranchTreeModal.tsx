@@ -420,7 +420,7 @@ function BranchTreeDialog({
                   type="button"
                   onClick={() => setScope('current-tree')}
                   className={cn(
-                    'px-2 py-1 rounded-md transition-colors',
+                    'px-2 py-1 rounded-[calc(0.375rem_-_1px)] transition-colors',
                     scope === 'current-tree'
                       ? 'bg-tavern-bg-card text-tavern-text shadow-sm font-medium'
                       : 'text-tavern-text-muted hover:text-tavern-text',
@@ -432,7 +432,7 @@ function BranchTreeDialog({
                   type="button"
                   onClick={() => setScope('all')}
                   className={cn(
-                    'px-2 py-1 rounded-md transition-colors',
+                    'px-2 py-1 rounded-[calc(0.375rem_-_1px)] transition-colors',
                     scope === 'all'
                       ? 'bg-tavern-bg-card text-tavern-text shadow-sm font-medium'
                       : 'text-tavern-text-muted hover:text-tavern-text',

@@ -36,7 +36,7 @@ export function IdentitySection(props: IdentitySectionProps) {
         <div className="field-card flex gap-4">
           <div className="shrink-0">
             <div
-              className="w-24 h-24 rounded-2xl overflow-hidden bg-tavern-bg-hover border border-tavern-border cursor-pointer relative group"
+              className="w-24 h-24 rounded-md overflow-hidden bg-tavern-bg-hover border border-tavern-border cursor-pointer relative group"
               onClick={handleImageSelect}
             >
               {(form.avatar || (form.id ? charAssetUrl(form.id, 'avatar', form.updatedAt) : '')) && !avatarError ? (

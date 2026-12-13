@@ -534,7 +534,7 @@ export function CharactersPage() {
                 key={size}
                 onClick={() => handleCardSizeChange(size)}
                 className={cn(
-                  "px-2.5 py-1 rounded text-xs font-medium transition-colors",
+                  "px-2.5 py-1 rounded-md text-xs font-medium transition-colors",
                   cardSize === size ? "bg-tavern-bg-card shadow-sm text-tavern-accent" : "text-tavern-text-muted hover:text-tavern-text"
                 )}
                 title={size === "sm" ? "小卡片" : size === "md" ? "中卡片" : "大卡片"}
@@ -546,14 +546,14 @@ export function CharactersPage() {
           <div className="flex items-center gap-0.5 bg-tavern-bg-hover rounded-lg p-0.5">
             <button
               onClick={() => setViewMode("grid")}
-              className={cn("p-1.5 rounded transition-colors", viewMode === "grid" ? "bg-tavern-bg-card shadow-sm text-tavern-accent" : "text-tavern-text-muted hover:text-tavern-text")}
+              className={cn("p-1.5 rounded-md transition-colors", viewMode === "grid" ? "bg-tavern-bg-card shadow-sm text-tavern-accent" : "text-tavern-text-muted hover:text-tavern-text")}
               title="网格视图"
             >
               <Grid3X3 className="w-4 h-4" />
             </button>
             <button
               onClick={() => setViewMode("list")}
-              className={cn("p-1.5 rounded transition-colors", viewMode === "list" ? "bg-tavern-bg-card shadow-sm text-tavern-accent" : "text-tavern-text-muted hover:text-tavern-text")}
+              className={cn("p-1.5 rounded-md transition-colors", viewMode === "list" ? "bg-tavern-bg-card shadow-sm text-tavern-accent" : "text-tavern-text-muted hover:text-tavern-text")}
               title="列表视图"
             >
               <List className="w-4 h-4" />

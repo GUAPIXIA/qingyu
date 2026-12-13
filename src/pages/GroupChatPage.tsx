@@ -1078,10 +1078,10 @@ export function GroupChatPage() {
       >
         <div className="space-y-3">
           <div className="flex gap-1 rounded-xl border border-tavern-border-soft bg-tavern-bg-soft p-1">
-            <button type="button" onClick={() => setContextViewerTab('messages')} className={cn('flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition-colors', contextViewerTab === 'messages' ? 'bg-tavern-bg text-tavern-accent shadow-sm' : 'text-tavern-text-muted hover:text-tavern-text')}>
+            <button type="button" onClick={() => setContextViewerTab('messages')} className={cn('flex items-center gap-2 rounded-[calc(0.5rem_-_1px)] px-3 py-2 text-xs font-medium transition-colors', contextViewerTab === 'messages' ? 'bg-tavern-bg text-tavern-accent shadow-sm' : 'text-tavern-text-muted hover:text-tavern-text')}>
               <MessageSquare className="h-3.5 w-3.5" />消息列表
             </button>
-            <button type="button" onClick={() => setContextViewerTab('lorebook')} className={cn('flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition-colors', contextViewerTab === 'lorebook' ? 'bg-tavern-bg text-tavern-accent shadow-sm' : 'text-tavern-text-muted hover:text-tavern-text')}>
+            <button type="button" onClick={() => setContextViewerTab('lorebook')} className={cn('flex items-center gap-2 rounded-[calc(0.5rem_-_1px)] px-3 py-2 text-xs font-medium transition-colors', contextViewerTab === 'lorebook' ? 'bg-tavern-bg text-tavern-accent shadow-sm' : 'text-tavern-text-muted hover:text-tavern-text')}>
               <BookOpen className="h-3.5 w-3.5" />世界书触发
             </button>
           </div>
