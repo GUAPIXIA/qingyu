@@ -71,7 +71,7 @@ export function LorebookEntryTriggerTester({ lorebook, entry }: LorebookEntryTri
         </span>
         <div className="min-w-0 flex-1">
           <div className="text-xs font-medium text-tavern-text">测试此条目</div>
-          <div className="mt-0.5 text-[10px] text-tavern-text-muted">在单条目沙盒中检查匹配、过滤和概率结果</div>
+          <div className="mt-0.5 text-[0.625rem] text-tavern-text-muted">在单条目沙盒中检查匹配、过滤和概率结果</div>
         </div>
         <ChevronDown className={cn('h-4 w-4 text-tavern-text-muted transition-transform', open && 'rotate-180')} />
       </button>
@@ -79,7 +79,7 @@ export function LorebookEntryTriggerTester({ lorebook, entry }: LorebookEntryTri
       {open && (
         <div className="space-y-3 border-t border-tavern-border-soft bg-tavern-bg-soft/40 p-3">
           <label className="block">
-            <span className="mb-1 block text-[11px] font-medium text-tavern-text-soft">模拟对话文本</span>
+            <span className="mb-1 block text-[0.6875rem] font-medium text-tavern-text-soft">模拟对话文本</span>
             <textarea
               value={scanText}
               onChange={(event) => setScanText(event.target.value)}
@@ -91,17 +91,17 @@ export function LorebookEntryTriggerTester({ lorebook, entry }: LorebookEntryTri
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <label>
-              <span className="mb-1 block text-[10px] text-tavern-text-muted">生成类型</span>
+              <span className="mb-1 block text-[0.625rem] text-tavern-text-muted">生成类型</span>
               <select className="select text-xs" value={generationType} onChange={(event) => setGenerationType(event.target.value as GenerationType)}>
                 {(Object.keys(generationLabels) as GenerationType[]).map((value) => <option key={value} value={value}>{generationLabels[value]}</option>)}
               </select>
             </label>
             <label>
-              <span className="mb-1 block text-[10px] text-tavern-text-muted">角色名称</span>
+              <span className="mb-1 block text-[0.625rem] text-tavern-text-muted">角色名称</span>
               <input className="input text-xs" value={characterName} onChange={(event) => setCharacterName(event.target.value)} aria-label="测试角色名称" />
             </label>
             <label>
-              <span className="mb-1 block text-[10px] text-tavern-text-muted">角色标签（逗号分隔）</span>
+              <span className="mb-1 block text-[0.625rem] text-tavern-text-muted">角色标签（逗号分隔）</span>
               <input className="input text-xs" value={characterTags} onChange={(event) => setCharacterTags(event.target.value)} aria-label="测试角色标签" />
             </label>
           </div>
@@ -110,7 +110,7 @@ export function LorebookEntryTriggerTester({ lorebook, entry }: LorebookEntryTri
             <button type="button" className="btn-secondary text-xs" onClick={() => setRunVersion((value) => value + 1)}>
               <Play className="h-3.5 w-3.5" />运行测试
             </button>
-            <span className="text-[10px] text-tavern-text-muted">使用稳定随机数；不会保存条目、写入会话或消耗 API。</span>
+            <span className="text-[0.625rem] text-tavern-text-muted">使用稳定随机数；不会保存条目、写入会话或消耗 API。</span>
           </div>
 
           {runVersion > 0 && (
@@ -125,11 +125,11 @@ export function LorebookEntryTriggerTester({ lorebook, entry }: LorebookEntryTri
                 <span className="text-xs font-medium text-tavern-text">
                   {injected ? '测试通过：该条目会进入上下文' : unavailable ? '无法测试：世界书或条目当前未启用' : '本次条件下未触发'}
                 </span>
-                {detail?.score !== undefined && <span className="ml-auto font-mono text-[11px] text-tavern-text-muted">score {detail.score.toFixed(3)}</span>}
+                {detail?.score !== undefined && <span className="ml-auto font-mono text-[0.6875rem] text-tavern-text-muted">score {detail.score.toFixed(3)}</span>}
               </div>
 
               {detail && (
-                <div className="mt-2 space-y-2 text-[11px] text-tavern-text-soft">
+                <div className="mt-2 space-y-2 text-[0.6875rem] text-tavern-text-soft">
                   {detail.reason && <div className="text-amber-700 dark:text-amber-300">原因：{LORE_TRIGGER_REASON_LABELS[detail.reason]}{detail.reason === 'probability' && detail.probabilityRoll !== undefined ? `（概率 ${detail.probability}% / 掷骰 ${detail.probabilityRoll.toFixed(1)}）` : ''}</div>}
                   {!!detail.matchedKeywords?.length && (
                     <div className="flex flex-wrap gap-1">
@@ -158,7 +158,7 @@ export function LorebookEntryTriggerTester({ lorebook, entry }: LorebookEntryTri
           )}
 
           {(entry.matchMode === 'semantic' || (entry.matchMode ?? 'both') === 'both') && (
-            <p className="flex items-start gap-1.5 text-[10px] leading-4 text-tavern-text-muted">
+            <p className="flex items-start gap-1.5 text-[0.625rem] leading-4 text-tavern-text-muted">
               <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
               单条目沙盒不执行向量检索；真实语义命中请查看聊天中的“上一轮发送”诊断。本测试仍会展示无向量时的词面近似评分。
             </p>
@@ -170,5 +170,5 @@ export function LorebookEntryTriggerTester({ lorebook, entry }: LorebookEntryTri
 }
 
 function ResultValue({ label, value }: { label: string; value: string }) {
-  return <div><div className="text-[10px] text-tavern-text-muted">{label}</div><div className="mt-0.5 font-mono">{value}</div></div>
+  return <div><div className="text-[0.625rem] text-tavern-text-muted">{label}</div><div className="mt-0.5 font-mono">{value}</div></div>
 }

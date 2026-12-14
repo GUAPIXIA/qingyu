@@ -222,10 +222,10 @@ export function StatusBar({ messages, draftScope = 'single', displayRegexRules }
                   {typeof chip.delta === 'number' && chip.delta !== 0 && (
                     <span
                       className={cn(
-                        'text-[10px] font-semibold tabular-nums',
+                        'text-[0.625rem] font-semibold tabular-nums',
                         chip.delta > 0
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-rose-600 dark:text-rose-400',
+                          ? 'text-tavern-success'
+                          : 'text-tavern-danger',
                       )}
                     >
                       {chip.delta > 0 ? `+${chip.delta}` : chip.delta}
@@ -235,16 +235,16 @@ export function StatusBar({ messages, draftScope = 'single', displayRegexRules }
               )
             })}
             {hiddenCount > 0 && !expanded && (
-              <span className="text-[11px] text-tavern-text-muted">+{hiddenCount} 项</span>
+              <span className="text-[0.6875rem] text-tavern-text-muted">+{hiddenCount} 项</span>
             )}
           </div>
 
-          <div className="flex items-center gap-1 shrink-0 pl-1 border-l border-tavern-border-soft/80">
+          <div className="flex items-center gap-1 shrink-0 pl-1 border-l border-[color-mix(in_srgb,var(--tavern-border-soft)_80%,transparent)]">
             <button
               type="button"
               onClick={() => setExpanded((v) => !v)}
               className={cn(
-                'inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tavern-accent/40',
+                'inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--tavern-accent)_40%,transparent)]',
                 expanded
                   ? 'bg-tavern-accent-soft text-tavern-accent'
                   : 'text-tavern-text-soft hover:text-tavern-text hover:bg-tavern-bg-hover',
@@ -273,7 +273,7 @@ export function StatusBar({ messages, draftScope = 'single', displayRegexRules }
                     {card.title || '当前状态详情'}
                   </span>
                   {card.subtitle && (
-                    <span className="text-[11px] text-tavern-text-muted truncate">
+                    <span className="text-[0.6875rem] text-tavern-text-muted truncate">
                       {card.subtitle}
                     </span>
                   )}
@@ -285,7 +285,7 @@ export function StatusBar({ messages, draftScope = 'single', displayRegexRules }
                     title={showSource ? '返回面板视图' : '查看原始状态文本'}
                     aria-label={showSource ? '返回面板视图' : '查看原始状态文本'}
                     className={cn(
-                      'p-1 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tavern-accent/40',
+                      'p-1 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--tavern-accent)_40%,transparent)]',
                       showSource
                         ? 'bg-tavern-accent-soft text-tavern-accent'
                         : 'text-tavern-text-muted hover:text-tavern-text hover:bg-tavern-bg-hover',

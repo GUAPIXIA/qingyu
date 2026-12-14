@@ -1,5 +1,13 @@
-/* 应用名称字体：站酷快乐体（ZCOOL KuaiLe）- 免费可商用 */
-@import url('https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&display=swap');
+/* 应用名称字体：站酷快乐体（ZCOOL KuaiLe）- 免费可商用。
+   修复 H4：改为自托管（原 Google Fonts @import 在生产 CSP 下被阻断，品牌字从未生效）。
+   字体文件来自 google/fonts 仓库 ofl/zcoolkuaile（OFL 许可）。 */
+@font-face {
+  font-family: 'ZCOOL KuaiLe';
+  src: url('./assets/fonts/ZCOOLKuaiLe-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
 
 @tailwind base;
 @tailwind components;
@@ -37,22 +45,39 @@
   /* 文字 */
   --tavern-text: #1a1625;
   --tavern-text-soft: #4a4060;
-  --tavern-text-muted: #7a7090;
+  --tavern-text-muted: #675e7a;
   /* 功能色 */
   --tavern-user: #d4a574;
   --tavern-assistant: #7b5ea7;
-  --tavern-danger: #c75450;
-  --tavern-success: #4a9e4a;
-  --tavern-warning: #c89820;
+  --tavern-danger: #b03e3a;
+  /* 修复 C2 复算：横幅 10%  tint 合成底上 success/warning 需 ≥4.5:1，浅色 token 再压深一档
+     （#317231：bg 5.49 / card 5.86 / 10%合成底 4.80；#7d600e：5.54 / 5.91 / 4.84，Computed） */
+  --tavern-success: #317231;
+  --tavern-warning: #7d600e;
+  /* 修复 M5：旁白语义色（浅色压深保证小字对比度） */
+  --tavern-narrator: #4f46e5;
   /* 强调色（默认琥珀金：浅色模式压深以保证文字/白字按钮对比度） */
-  --color-accent: #b87c3e;
-  --color-accent-hover: #a1682e;
-  --color-accent-soft: rgba(184, 124, 62, 0.12);
+  --color-accent: #9a6428;
+  --color-accent-hover: #8a5624;
+  --color-accent-soft: rgba(154, 100, 40, 0.12);
 
   /* 对话片段样式（三色收敛：对白正文继承气泡主文字色；行内引号/说话人名/叙述为仅有的强调色） */
   --dialogue-text: #c2410c;   /* 行内引号文字色（短片段，长对白不再用彩色正文） */
   --dialogue-label: #5a2d8a;  /* 说话人名 + 对白块左竖线 */
   --action-text: #6b7280;     /* 叙述弱化灰 */
+  /* 气泡语义表面（用户/旁白）：明暗双套、不透明，保证任意封面下对比度 */
+  --bubble-user-bg-from: #fef3c7;
+  --bubble-user-bg-to: #fff7ed;
+  --bubble-user-border: rgba(253, 230, 138, 0.6);
+  --bubble-user-text: #451a03;
+  --bubble-user-action: #9a3412;
+  --bubble-user-speaker: #b45309;
+  --bubble-user-quote: #92400e;
+  --bubble-user-rule: rgba(180, 83, 9, 0.4);
+  --bubble-narrator-bg-from: #f8fafc;
+  --bubble-narrator-bg-to: rgba(238, 242, 255, 0.9);
+  --bubble-narrator-border: rgba(199, 210, 254, 0.7);
+  --bubble-narrator-text: #0f172a;
 }
 
 /* 深色主题 */
@@ -65,12 +90,17 @@
   --tavern-border-soft: #2f2848;
   --tavern-text: #e8e0f0;
   --tavern-text-soft: #a89db8;
-  --tavern-text-muted: #6b6280;
+  /* 修复 M6 复算：默认模式下静态徽章/kbd/头像占位仍是 muted-on-hover（原 #948bad=4.11）。
+     微调至 #9d94b5（hover 4.60 / card 5.15 / bg 6.19，Computed），仍低于 text-soft 保持层级；
+     Increase Contrast 回退另将其提向 text-soft（见 prefers-contrast 块）。 */
+  --tavern-text-muted: #9d94b5;
   --tavern-user: #d4a574;
   --tavern-assistant: #9b7ede;
-  --tavern-danger: #c75450;
+  --tavern-danger: #e07a76;
   --tavern-success: #7ec97e;
   --tavern-warning: #e0c068;
+  /* 修复 M5：旁白语义色（深色提亮） */
+  --tavern-narrator: #a5b4fc;
   --color-accent: #d4a574;
   --color-accent-hover: #e0b585;
   --color-accent-soft: rgba(212, 165, 116, 0.15);
@@ -78,38 +108,50 @@
   --dialogue-text: #fb923c;
   --dialogue-label: #d8c0ff;
   --action-text: #9ca3af;
+  --bubble-user-bg-from: rgba(120, 53, 15, 0.85);
+  --bubble-user-bg-to: rgba(124, 45, 18, 0.85);
+  --bubble-user-border: rgba(180, 83, 9, 0.6);
+  --bubble-user-text: #fffbeb;
+  --bubble-user-action: rgba(255, 251, 235, 0.85);
+  --bubble-user-speaker: rgba(255, 251, 235, 0.85);
+  --bubble-user-quote: rgba(255, 251, 235, 0.9);
+  --bubble-user-rule: rgba(255, 251, 235, 0.4);
+  --bubble-narrator-bg-from: #0f172a;
+  --bubble-narrator-bg-to: rgba(30, 27, 75, 0.85);
+  --bubble-narrator-border: rgba(67, 56, 202, 0.4);
+  --bubble-narrator-text: #f1f5f9;
 }
 
 /* 主题色变量 - 浅色模式采用高对比强调色，深色模式恢复明亮色值 */
 .theme-amber {
-  --color-accent: #b87c3e;
-  --color-accent-hover: #a1682e;
-  --color-accent-soft: rgba(184, 124, 62, 0.12);
+  --color-accent: #9a6428;
+  --color-accent-hover: #8a5624;
+  --color-accent-soft: rgba(154, 100, 40, 0.12);
 }
 .theme-emerald {
-  --color-accent: #3d9a50;
-  --color-accent-hover: #2f8240;
-  --color-accent-soft: rgba(61, 154, 80, 0.12);
+  --color-accent: #2c7a3c;
+  --color-accent-hover: #256833;
+  --color-accent-soft: rgba(44, 122, 60, 0.12);
 }
 .theme-ocean {
-  --color-accent: #3a7ec2;
-  --color-accent-hover: #2c6aa8;
-  --color-accent-soft: rgba(58, 126, 194, 0.12);
+  --color-accent: #2c6aa8;
+  --color-accent-hover: #255a8f;
+  --color-accent-soft: rgba(44, 106, 168, 0.12);
 }
 .theme-rose {
-  --color-accent: #bf5279;
-  --color-accent-hover: #a84065;
-  --color-accent-soft: rgba(191, 82, 121, 0.12);
+  --color-accent: #a84065;
+  --color-accent-hover: #8f3656;
+  --color-accent-soft: rgba(168, 64, 101, 0.12);
 }
 .theme-purple {
-  --color-accent: #7c5ce0;
-  --color-accent-hover: #6746cc;
-  --color-accent-soft: rgba(124, 92, 224, 0.12);
+  --color-accent: #6746cc;
+  --color-accent-hover: #583cae;
+  --color-accent-soft: rgba(103, 70, 204, 0.12);
 }
 .theme-cyan {
-  --color-accent: #0891b2;
-  --color-accent-hover: #0e7490;
-  --color-accent-soft: rgba(8, 145, 178, 0.12);
+  --color-accent: #0e7490;
+  --color-accent-hover: #0c637a;
+  --color-accent-soft: rgba(14, 116, 144, 0.12);
 }
 
 /* 深色主题 - 保持明亮色值并加大 accent-soft 透明度 */
@@ -143,7 +185,13 @@ body {
   color: var(--tavern-text);
   font-size: var(--font-size-base);
   -webkit-font-smoothing: antialiased;
+  /* 修复 L7：正文默认可选（桌面惯例），仅交互控件禁止选中避免双击选字 */
+  user-select: text;
+}
+
+button, [role='button'] {
   user-select: none;
+  -webkit-user-select: none;
 }
 
 /* 字体大小档位 — 同时设置变量和 html font-size（rem 基准） */
@@ -214,7 +262,9 @@ body {
     @apply btn text-tavern-text-soft hover:text-tavern-text hover:bg-tavern-bg-hover;
   }
   .btn-danger {
-    @apply btn bg-tavern-danger text-white;
+    /* 修复 C1：深色主题 danger 为浅红 #e07a76，白字仅 2.91:1；
+       改用页面背景色作文字（深 6.09:1 / 浅 5.84:1），与 btn-primary 同策略 */
+    @apply btn bg-tavern-danger text-tavern-bg;
   }
   .btn-danger:hover {
     @apply opacity-90;
@@ -719,7 +769,10 @@ body {
   .animate-fade-in,
   .animate-fade-in-up,
   .animate-slide-in-right,
-  .message-enter {
+  .message-enter,
+  .typing-cursor::after,
+  .animate-pulse,
+  .animate-pulse-soft {
     animation: none;
   }
 
@@ -728,6 +781,7 @@ body {
   .toggle-thumb,
   button[role='switch'],
   button[role='switch'] > span,
+  .quick-settings-panel,
   select::picker(select),
   select::picker-icon,
   select option {
@@ -794,7 +848,7 @@ body {
 .markdown-body span.dialogue-speaker,
 .markdown-body em.dialogue-speaker {
   font-style: normal;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--dialogue-label);
   margin-bottom: 0.125rem;
@@ -832,34 +886,21 @@ body {
 
 /* ===================== 用户气泡内动作和对话 ===================== */
 /* 浅色用户气泡底是琥珀浅黄：对白继承气泡琥珀深字，名字/叙述/引号用琥珀棕系 */
-.bubble-user .markdown-body p.action-block { color: #9a3412; }
-.bubble-user .markdown-body em.action-em { color: #9a3412; }
+.bubble-user .markdown-body p.action-block { color: var(--bubble-user-action); }
+.bubble-user .markdown-body em.action-em { color: var(--bubble-user-action); }
 .bubble-user .markdown-body span.dialogue-speaker,
-.bubble-user .markdown-body em.dialogue-speaker { color: #b45309; }
+.bubble-user .markdown-body em.dialogue-speaker { color: var(--bubble-user-speaker); }
 .bubble-user .markdown-body span.dialogue-speaker::before,
-.bubble-user .markdown-body em.dialogue-speaker::before { background: #b45309; }
+.bubble-user .markdown-body em.dialogue-speaker::before { background: var(--bubble-user-speaker); }
 .bubble-user .markdown-body strong.dialogue-block,
 .bubble-user .markdown-body p.dialogue-block,
 .bubble-user .markdown-body span.dialogue-block {
-  border-left-color: rgba(180, 83, 9, 0.4);
+  border-left-color: var(--bubble-user-rule);
 }
 .bubble-user .markdown-body span.dialogue-inline,
-.bubble-user .markdown-body em.dialogue-inline { color: #92400e; }
+.bubble-user .markdown-body em.dialogue-inline { color: var(--bubble-user-quote); }
 
-/* 深色用户气泡底是琥珀深褐：奶油色高对比 */
-:root.dark .bubble-user .markdown-body p.action-block { color: rgba(255, 251, 235, 0.75); }
-:root.dark .bubble-user .markdown-body em.action-em { color: rgba(255, 251, 235, 0.75); }
-:root.dark .bubble-user .markdown-body span.dialogue-speaker,
-:root.dark .bubble-user .markdown-body em.dialogue-speaker { color: rgba(255, 251, 235, 0.7); }
-:root.dark .bubble-user .markdown-body span.dialogue-speaker::before,
-:root.dark .bubble-user .markdown-body em.dialogue-speaker::before { background: rgba(255, 251, 235, 0.6); }
-:root.dark .bubble-user .markdown-body strong.dialogue-block,
-:root.dark .bubble-user .markdown-body p.dialogue-block,
-:root.dark .bubble-user .markdown-body span.dialogue-block {
-  border-left-color: rgba(255, 251, 235, 0.4);
-}
-:root.dark .bubble-user .markdown-body span.dialogue-inline,
-:root.dark .bubble-user .markdown-body em.dialogue-inline { color: rgba(255, 251, 235, 0.9); }
+/* 深色用户气泡的叙述/说话人/引号色由 --bubble-user-* 变量在 :root.dark 下切换，无需重复覆盖 */
 
 /* ===================== @提及高亮 ===================== */
 .mention-highlight {
@@ -877,7 +918,7 @@ body {
   margin-bottom: 6px;
   background: var(--tavern-bg-soft);
   border-radius: 0 4px 4px 0;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--tavern-text-muted);
   cursor: pointer;
   transition: background 0.2s;
@@ -1067,6 +1108,38 @@ body {
     inset 0 1px 0 rgba(255, 255, 255, 0.025);
 }
 
+/* 降透明 / 增对比：毛玻璃回退为不透明表面（Electron Chromium 支持这两个媒体查询） */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .session-toolbar__backdrop {
+    background: var(--tavern-bg-card);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  /* 消息气泡（含群聊 bubbleOpacity 内联与半透明渐变底）强制不透明内容层 */
+  .msg-bubble {
+    background-color: var(--tavern-bg-card) !important;
+    /* 修复 M6：用户/旁白气泡的半透明渐变也要一并移除，只留不透明底色 */
+    background-image: none !important;
+  }
+  /* 修复 M6：全局关闭 backdrop-blur 工具类（此前仅覆盖工具条，其余毛玻璃仍在） */
+  [class*='backdrop-blur'] {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+/* 修复 M6：用户要求更高对比度时，提升弱化文字与软边框的可辨识度 */
+@media (prefers-contrast: more) {
+  :root {
+    --tavern-text-muted: #4a4060;
+    --tavern-border-soft: #c8c2d8;
+  }
+  :root.dark {
+    --tavern-text-muted: #c4bade;
+    --tavern-border-soft: #4a4166;
+  }
+}
+
 /* ---- 会话工具条控件统一规格（2026-11-03 反馈：按钮大小统一、与角色切换器对齐） ----
    所有顶栏控件统一为 36px 高、9px 圆角、16px 图标、13px 文字；角色/群身份切换器
    （两行文本 + 32px 头像）也用同一高度，整体在胶囊内垂直居中对齐。 */
@@ -1075,13 +1148,13 @@ body {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 36px;
+  height: 2.25rem;
   padding: 0 8px;
   border: 0;
   border-radius: 9px;
   background: transparent;
   color: var(--tavern-text-soft);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
@@ -1115,20 +1188,20 @@ body {
 }
 
 .session-toolbar .session-control--icon {
-  width: 36px;
+  width: 2.25rem;
   padding: 0;
 }
 
 /* 激活态（画板/快捷设置/长记忆等） */
 .session-toolbar .session-control--accent,
 .session-toolbar .session-control--accent:hover {
-  background: var(--tavern-accent-soft);
-  color: var(--tavern-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
 }
 
 /* 角色 / 群聊身份切换器：两行文本 + 32px 头像，与其他控件同高同轴 */
 .session-toolbar .session-control--identity {
-  height: 36px;
+  height: 2.25rem;
   padding: 0 6px 0 4px;
   gap: 8px;
   text-align: left;
@@ -1140,7 +1213,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  height: 36px;
+  height: 2.25rem;
   padding: 2px;
   border: 1px solid var(--tavern-border);
   border-radius: 9px;
@@ -1152,11 +1225,11 @@ body {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  height: 30px;
+  height: 1.875rem;
   padding: 0 8px;
   /* 嵌套圆角：R=9，描边1+内间距2 → d=3 ≤ 0.5R，r=R−d=6（与外弧共圆心） */
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 0.8125rem;
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
@@ -1172,39 +1245,23 @@ body {
    这里只负责高度与对齐（避免覆盖 display 导致断点隐藏失效）。 */
 .session-toolbar .session-token {
   align-items: center;
-  height: 36px;
+  height: 2.25rem;
 }
 
-/* ===================== 快捷设置面板：统一放大字号与控件尺寸 ===================== */
-/* 面板内原本大量 10/11/12px 小字（说明、计数、下拉项），统一放大一档，
-   解决“字体太小”；控件高度/间距由组件自身的 helper 统一，顺序与结构不变。 */
+/* ===================== 快捷设置面板：字号地板与控件最小高度 ===================== */
+/* 字号地板已在组件源码落实（13px=0.8125rem、正文 14px=0.875rem），此处仅保留面板基准字号
+   与输入控件最小高度，不再用选择器覆盖 Tailwind 字号类（避免特异性补丁双份维护）。 */
 .quick-settings-panel {
-  font-size: 13px;
-}
-
-.quick-settings-panel .text-\[10px\] {
-  font-size: 11.5px;
-}
-
-.quick-settings-panel .text-\[11px\] {
-  font-size: 12px;
-}
-
-.quick-settings-panel .text-xs {
-  font-size: 13px;
-}
-
-.quick-settings-panel .text-sm {
-  font-size: 14px;
+  font-size: 0.8125rem;
 }
 
 /* 面板内输入框 / 下拉框统一字号与最小高度，避免一格里字太小、控件高矮不一 */
 .quick-settings-panel :is(input, select, textarea) {
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .quick-settings-panel :is(input[type='number'], input[type='text'], select) {
-  min-height: 32px;
+  min-height: 2rem;
 }
 
 /* ===================== 主题切换圆形扩散过渡（View Transition） ===================== */

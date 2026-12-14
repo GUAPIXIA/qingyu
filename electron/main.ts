@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, dialog, shell, Menu, protocol, session } from 'electron'
+import { app, BrowserWindow, ipcMain, dialog, shell, Menu, nativeTheme, protocol, session } from 'electron'
 import { join } from 'node:path'
 import { readFileSync, existsSync } from 'node:fs'
 import { registerCharacterIPC } from './ipc/character'
@@ -61,9 +61,84 @@ process.on('uncaughtException', (err) => {
 
 let mainWindow: BrowserWindow | null = null
 
+/** 修复 H1：原生菜单命令下发给渲染层（与渲染层快捷键走同一套动作） */
+function sendMenuCommand(command: unknown): void {
+  const target = mainWindow && !mainWindow.isDestroyed() ? mainWindow : BrowserWindow.getAllWindows()[0]
+  if (target && !target.isDestroyed()) target.webContents.send('menu:command', command)
+}
+
+function zoomBy(delta: number): void {
+  const wc = mainWindow?.webContents
+  if (!wc || wc.isDestroyed()) return
+  const next = Math.min(4, Math.max(-2, wc.getZoomLevel() + delta))
+  wc.setZoomLevel(next)
+}
+
+/**
+ * 修复 H1：恢复原生应用菜单（此前 setApplicationMenu(null) 把编辑角色、缩放、
+ * 全屏、设置入口全部抹掉）。Windows 上 autoHideMenuBar 隐藏菜单栏，Alt 可唤出。
+ * 注意：新建对话/导出/复制/命令面板的快捷键仍由渲染层全局监听（浏览器预览同样可用），
+ * 菜单项不重复注册 accelerator，避免抢键；菜单点击通过 IPC 触发同一动作。
+ */
+function buildAppMenu(): Menu {
+  const isMac = process.platform === 'darwin'
+  const template: Electron.MenuItemConstructorOptions[] = [
+    {
+      label: '轻语',
+      submenu: [
+        { label: '设置…', accelerator: 'CmdOrCtrl+,', click: () => sendMenuCommand({ type: 'navigate', path: '/settings' }) },
+        { type: 'separator' },
+        { label: '新建对话', click: () => sendMenuCommand({ type: 'new-chat' }) },
+        { label: '导出当前对话', click: () => sendMenuCommand({ type: 'export-chat' }) },
+        { label: '复制最后一条 AI 回复', click: () => sendMenuCommand({ type: 'copy-last-ai' }) },
+        { label: '命令面板', click: () => sendMenuCommand({ type: 'open-palette' }) },
+        { type: 'separator' },
+        ...(isMac
+          ? [
+              { role: 'hide' as const, label: '隐藏轻语' },
+              { role: 'hideOthers' as const, label: '隐藏其他' },
+              { role: 'unhide' as const, label: '显示全部' },
+              { type: 'separator' as const },
+              { role: 'quit' as const, label: '退出轻语' },
+            ]
+          : [{ role: 'quit' as const, label: '退出轻语' }]),
+      ],
+    },
+    { role: 'editMenu', label: '编辑' },
+    {
+      label: '视图',
+      submenu: [
+        {
+          label: '全屏',
+          accelerator: 'F11',
+          click: () => {
+            const win = mainWindow
+            if (win && !win.isDestroyed()) win.setFullScreen(!win.isFullScreen())
+          },
+        },
+        { type: 'separator' },
+        { label: '放大', accelerator: 'CmdOrCtrl+=', click: () => zoomBy(0.5) },
+        { label: '缩小', accelerator: 'CmdOrCtrl+-', click: () => zoomBy(-0.5) },
+        { label: '实际大小', accelerator: 'CmdOrCtrl+0', click: () => { mainWindow?.webContents.setZoomLevel(0) } },
+        ...(isDev
+          ? [
+              { type: 'separator' as const },
+              { role: 'reload' as const, label: '重新加载' },
+              { role: 'toggleDevTools' as const, label: '开发者工具' },
+            ]
+          : []),
+      ],
+    },
+    { role: 'windowMenu', label: '窗口' },
+  ]
+  return Menu.buildFromTemplate(template)
+}
+
 function createWindow() {
   // 恢复上次退出时的窗口尺寸 / 位置 / 最大化状态（首次启动用默认 1280×800）
   const windowState = loadWindowState()
+  // 修复 M11：启动背景色跟随上次会话主题（无记录时跟随系统），消除浅色主题下的黑闪
+  const startDark = windowState.theme ? windowState.theme === 'dark' : nativeTheme.shouldUseDarkColors
   mainWindow = new BrowserWindow({
     ...(windowState.x !== undefined && windowState.y !== undefined
       ? { x: windowState.x, y: windowState.y }
@@ -73,12 +148,14 @@ function createWindow() {
     minWidth: 900,
     minHeight: 600,
     show: false,
-    backgroundColor: '#1a1625',
+    backgroundColor: startDark ? '#1a1625' : '#f8f7fa',
     title: '轻语',
     icon: appIcon,
     // 无边框窗口：Windows 去掉原生标题栏与窗口按钮，由渲染层 WindowCaption 自绘
     //（保留原生窗口边框/圆角/缩放命中区）。
     ...(process.platform === 'win32' ? { titleBarStyle: 'hidden' as const } : {}),
+    // 修复 H1：菜单默认隐藏（Alt 唤出），不占用自绘标题栏空间
+    autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -161,8 +238,8 @@ app.whenReady().then(async () => {
     })
   }
 
-  // 移除默认菜单栏（帮助、窗口等）
-  Menu.setApplicationMenu(null)
+  // 修复 H1：原生应用菜单（编辑角色/缩放/全屏/设置入口），替代一刀切的 null
+  Menu.setApplicationMenu(buildAppMenu())
   // 显式设置应用名称（控制左上角标题栏显示）
   app.setName('轻语')
 

@@ -32,16 +32,20 @@ describe('CommandPalette', () => {
 
     fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowUp' })
 
-    expect(screen.getByRole('combobox').getAttribute('aria-activedescendant')).toBe('command-page-settings')
+    expect(screen.getByRole('combobox').getAttribute('aria-activedescendant')).toBe('command-page-character-create')
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
   })
 
-  it('UEX-P1-36：执行命令后给出低噪轻提示，不再零反馈', () => {
+  it('修复 L2：跳转类命令结果可见不弹提示，无可见结果的动作保留低噪提示', () => {
     render(<MemoryRouter><CommandPalette open onClose={vi.fn()} /></MemoryRouter>)
     useToastStore.getState().dismissAll()
 
+    // 新建对话会跳转页面，结果本身可见 → 不再弹「已执行」
     fireEvent.click(screen.getByRole('option', { name: /新建对话/ }))
+    expect(useToastStore.getState().toasts.some((t) => t.title === '已执行：新建对话')).toBe(false)
 
-    expect(useToastStore.getState().toasts.some((t) => t.title === '已执行：新建对话')).toBe(true)
+    // 复制到剪贴板无可见结果 → 保留提示
+    fireEvent.click(screen.getByRole('option', { name: /复制最后一条 AI 回复/ }))
+    expect(useToastStore.getState().toasts.some((t) => t.title === '已执行：复制最后一条 AI 回复')).toBe(true)
   })
 })

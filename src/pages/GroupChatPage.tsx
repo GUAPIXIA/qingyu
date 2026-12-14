@@ -502,7 +502,7 @@ export function GroupChatPage() {
         sidebarCollapsed ? 'w-0 overflow-hidden' : 'w-64'
       )}>
         <div className="flex items-center justify-between px-3 py-2.5 border-b border-tavern-border-soft">
-          <span className="text-xs font-medium text-tavern-text-muted">群聊列表</span>
+          <span className="text-[0.8125rem] font-medium text-tavern-text-muted">群聊列表</span>
           <div className="flex items-center gap-0.5">
             <button
               onClick={handleCreate}
@@ -525,7 +525,7 @@ export function GroupChatPage() {
 
         <div className="flex-1 overflow-y-auto py-1">
           {groupChats.length === 0 ? (
-            <div className="px-4 py-8 text-center text-xs text-tavern-text-muted">
+            <div className="px-4 py-8 text-center text-[0.8125rem] text-tavern-text-muted">
               暂无群聊，点击 + 创建
             </div>
           ) : (
@@ -552,17 +552,18 @@ export function GroupChatPage() {
                     )}
                     {g.name}
                   </div>
-                  <div className="text-[10px] text-tavern-text-muted">
+                  <div className="text-[0.8125rem] text-tavern-text-muted">
                     {g.memberIds.length} 位成员
                     {g.autoMode && ' · 自动'}
                   </div>
                 </div>
                 <button
                   onClick={(e) => { e.stopPropagation(); confirmDelete(g.id) }}
-                  className="p-1 rounded hover:bg-tavern-danger/20 text-tavern-text-muted hover:text-tavern-danger transition-all"
+                  className="p-1.5 rounded hover:bg-tavern-danger/20 text-tavern-text-muted hover:text-tavern-danger transition-all"
                   title="删除群聊"
+                  aria-label="删除群聊"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Trash2 className="w-4 h-4" />
                 </button>
               </div>
             ))
@@ -661,7 +662,7 @@ export function GroupChatPage() {
                     </span>
                     <div className="group-chat-header__identity-copy min-w-0 text-left">
                       <h2 className="group-chat-header__title max-w-32 truncate text-sm font-medium text-tavern-text" title={currentGroup.name}>{currentGroup.name}</h2>
-                      <p className="group-chat-header__member-count whitespace-nowrap text-xs text-tavern-text-muted">
+                      <p className="group-chat-header__member-count whitespace-nowrap text-[0.8125rem] text-tavern-text-muted">
                         {isStreaming
                           // UEX-P1-12：调度详情（当前说话者 + x/N + 停剩余）由消息区下方的 GroupMemberBar 承载，页头不再重复
                           ? '生成中...'
@@ -824,24 +825,24 @@ export function GroupChatPage() {
             <div className={cn('flex-1 overflow-hidden relative z-0', `bubble-${settings.bubbleStyle}`)}>
               {messages.length === 0 && !isStreaming ? (
                 <div className="flex items-center justify-center h-full px-6 text-tavern-text-muted">
-                  <div className="w-full max-w-md rounded-3xl border border-tavern-border-soft bg-tavern-bg-card/80 p-6 text-center shadow-sm backdrop-blur">
+                  <div className="w-full max-w-md rounded-3xl border border-tavern-border-soft bg-tavern-bg-card p-6 text-center shadow-sm">
                     <div className="mx-auto mb-3 grid h-11 w-11 place-items-center rounded-2xl bg-tavern-accent-soft text-tavern-accent">
                       <MessageSquare className="w-5 h-5" />
                     </div>
                     <p className="font-display text-base font-semibold text-tavern-text">准备好开场了</p>
-                    <p className="mx-auto mt-1.5 max-w-xs text-xs leading-relaxed">
+                    <p className="mx-auto mt-1.5 max-w-xs text-[0.8125rem] leading-relaxed">
                       选择发送后的回复规则，或直接点击一位角色，让 TA 根据当前对话接话。
                     </p>
                     <button
                       type="button"
                       onClick={() => openInitPreamble('empty')}
                       disabled={messages.length > 0 || isStreaming}
-                      className="btn-primary mx-auto mt-4 inline-flex items-center gap-1.5 text-xs"
+                      className="btn-primary mx-auto mt-4 inline-flex items-center gap-1.5 text-[0.8125rem]"
                     >
                       <Sparkles className="h-3.5 w-3.5" aria-hidden />
                       统一初始环境（AI）
                     </button>
-                    <div className="mt-4 grid grid-cols-3 gap-2 text-[10px]">
+                    <div className="mt-4 grid grid-cols-3 gap-2 text-[0.8125rem]">
                       <span className="rounded-xl bg-tavern-bg-soft px-2 py-2"><b className="block text-tavern-text-soft">指定成员</b>由固定成员回复</span>
                       <span className="rounded-xl bg-tavern-bg-soft px-2 py-2"><b className="block text-tavern-text-soft">按顺序</b>成员依次接话</span>
                       <span className="rounded-xl bg-tavern-bg-soft px-2 py-2"><b className="block text-tavern-text-soft">AI 自选</b>选择合适成员</span>
@@ -1071,17 +1072,17 @@ export function GroupChatPage() {
         header={
           <div className="flex items-center gap-2 flex-1">
             <h3 className="text-sm font-semibold text-tavern-text">上下文查看器</h3>
-            <span className="text-[10px] text-tavern-text-muted">{contextContent.length} 条消息</span>
+            <span className="text-[0.8125rem] text-tavern-text-muted">{contextContent.length} 条消息</span>
           </div>
         }
         contentClassName="p-4"
       >
         <div className="space-y-3">
           <div className="flex gap-1 rounded-xl border border-tavern-border-soft bg-tavern-bg-soft p-1">
-            <button type="button" onClick={() => setContextViewerTab('messages')} className={cn('flex items-center gap-2 rounded-[calc(0.5rem_-_1px)] px-3 py-2 text-xs font-medium transition-colors', contextViewerTab === 'messages' ? 'bg-tavern-bg text-tavern-accent shadow-sm' : 'text-tavern-text-muted hover:text-tavern-text')}>
+            <button type="button" onClick={() => setContextViewerTab('messages')} className={cn('flex items-center gap-2 rounded-[calc(0.5rem_-_1px)] px-3 py-2 text-[0.8125rem] font-medium transition-colors', contextViewerTab === 'messages' ? 'bg-tavern-bg text-tavern-accent shadow-sm' : 'text-tavern-text-muted hover:text-tavern-text')}>
               <MessageSquare className="h-3.5 w-3.5" />消息列表
             </button>
-            <button type="button" onClick={() => setContextViewerTab('lorebook')} className={cn('flex items-center gap-2 rounded-[calc(0.5rem_-_1px)] px-3 py-2 text-xs font-medium transition-colors', contextViewerTab === 'lorebook' ? 'bg-tavern-bg text-tavern-accent shadow-sm' : 'text-tavern-text-muted hover:text-tavern-text')}>
+            <button type="button" onClick={() => setContextViewerTab('lorebook')} className={cn('flex items-center gap-2 rounded-[calc(0.5rem_-_1px)] px-3 py-2 text-[0.8125rem] font-medium transition-colors', contextViewerTab === 'lorebook' ? 'bg-tavern-bg text-tavern-accent shadow-sm' : 'text-tavern-text-muted hover:text-tavern-text')}>
               <BookOpen className="h-3.5 w-3.5" />世界书触发
             </button>
           </div>
@@ -1094,22 +1095,22 @@ export function GroupChatPage() {
                     : <UserRound className="h-4 w-4" />}
                 </span>
                 <div className="min-w-0">
-                  <p className="text-[10px] font-medium uppercase tracking-wider text-tavern-text-muted">当前叙事模式</p>
-                  <p className="text-sm font-semibold text-tavern-accent">{getNarrativeModeLabel(contextNarrativeMode)}</p>
+                  <p className="text-[0.8125rem] font-medium uppercase tracking-wider text-tavern-text-muted">当前叙事模式</p>
+                  <p className="text-sm font-semibold text-tavern-accent-hover dark:text-tavern-accent">{getNarrativeModeLabel(contextNarrativeMode)}</p>
                 </div>
-                <span className="ml-auto text-[10px] text-tavern-text-muted">已注入群聊上下文</span>
+                <span className="ml-auto text-[0.8125rem] text-tavern-text-muted">已注入群聊上下文</span>
               </div>
               {contextContent.map((item, i) => (
               <div key={i} className="space-y-1">
                 <span className={cn(
-                  'text-[10px] font-medium px-1.5 py-0.5 rounded',
-                  item.role === 'system' ? 'bg-purple-500/10 text-purple-400' :
-                  item.role === 'user' ? 'bg-blue-500/10 text-blue-400' :
-                  'bg-emerald-500/10 text-emerald-400'
+                  'text-[0.8125rem] font-medium px-1.5 py-0.5 rounded',
+                  item.role === 'system' ? 'bg-purple-500/10 text-purple-600 dark:text-purple-300' :
+                  item.role === 'user' ? 'bg-blue-500/10 text-blue-600 dark:text-blue-300' :
+                  'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                 )}>
                   {item.role.toUpperCase()}
                 </span>
-                <pre className="text-xs text-tavern-text whitespace-pre-wrap font-mono bg-tavern-bg rounded-lg p-3 max-h-40 overflow-y-auto border border-tavern-border-soft/50">
+                <pre className="text-[0.8125rem] text-tavern-text whitespace-pre-wrap font-mono bg-tavern-bg rounded-lg p-3 max-h-40 overflow-y-auto border border-tavern-border-soft/50">
                   {item.content}
                 </pre>
               </div>
@@ -1159,7 +1160,7 @@ export function GroupChatPage() {
           <div className="absolute bottom-32 left-1/2 -translate-x-1/2 z-10">
             <button
               onClick={() => setShowGreetingPicker(true)}
-              className="px-4 py-2 rounded-xl text-white text-xs font-medium shadow-lg hover:shadow-xl transition-all bg-tavern-accent"
+              className="px-4 py-2 rounded-xl text-tavern-bg text-[0.8125rem] font-medium shadow-lg hover:shadow-xl transition-all bg-tavern-accent"
               style={currentGroup.themeColor ? { backgroundColor: currentGroup.themeColor } : undefined}
             >
               选择开场白

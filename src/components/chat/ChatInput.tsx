@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import { useState, useRef, type ReactNode } from 'react'
 import { Send, Square, ImagePlus, X, Sparkles, Loader2, Undo2, Wand2, Reply, SlidersHorizontal, AlignLeft, Zap } from 'lucide-react'
 import { cn } from '../../lib/utils'
+import { usePopoverKeyboard } from '../../lib/usePopoverKeyboard'
 import { useChatInputState } from './useChatInputState'
 import { useSettingsStore } from '../../store/useSettingsStore'
 import { useChatStore } from '../../store/useChatStore'
@@ -68,13 +69,13 @@ function ContinueTierControl<T extends string>({
   return (
     <section>
       <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2 text-[11px] font-semibold text-tavern-text">
+        <div className="flex min-w-0 items-center gap-2 text-[0.8125rem] font-semibold text-tavern-text">
           <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-tavern-accent-soft text-tavern-accent">
             {icon}
           </span>
           <span>{title}</span>
         </div>
-        <span className="shrink-0 rounded-full border border-tavern-accent/20 bg-tavern-accent-soft px-2 py-0.5 text-[10px] font-semibold text-tavern-accent">
+        <span className="shrink-0 rounded-full border border-[color-mix(in_srgb,var(--tavern-accent)_20%,transparent)] bg-tavern-accent-soft px-2 py-0.5 text-[0.8125rem] font-semibold text-tavern-accent">
           {activeOption?.label}
         </span>
       </div>
@@ -87,10 +88,10 @@ function ContinueTierControl<T extends string>({
             onClick={() => onChange(option.value)}
             aria-pressed={option.value === value}
             className={cn(
-              'rounded-lg px-1 py-1.5 text-[10px] whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tavern-accent/40',
+              'rounded-lg px-1 py-1.5 text-[0.8125rem] whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--tavern-accent)_40%,transparent)]',
               option.value === value
                 ? 'bg-tavern-accent-soft text-tavern-accent font-semibold'
-                : 'text-tavern-text-soft/70 hover:bg-tavern-bg-soft hover:text-tavern-text',
+                : 'text-tavern-text-soft hover:bg-tavern-bg-soft hover:text-tavern-text',
             )}
           >
             {option.label}
@@ -98,7 +99,7 @@ function ContinueTierControl<T extends string>({
         ))}
       </div>
 
-      <p className="mt-1.5 min-h-[17px] px-1 text-[10px] leading-[1.55] text-tavern-text-muted">
+      <p className="mt-1.5 min-h-[17px] px-1 text-[0.8125rem] leading-[1.55] text-tavern-text-muted">
         {activeOption?.description}
       </p>
     </section>
@@ -122,6 +123,13 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
   const updateSettings = useSettingsStore((s) => s.updateSettings)
   const [continueMenuOpen, setContinueMenuOpen] = useState(false)
   const [imageSelfMode, setImageSelfMode] = useState<ImageSelfMode>('hidden')
+  // 修复 M3：两个浮层的键盘语义（Esc/焦点移入/↑↓/焦点归还）
+  const imageMenuPanelRef = useRef<HTMLDivElement>(null)
+  const imageMenuTriggerRef = useRef<HTMLButtonElement>(null)
+  const continueMenuPanelRef = useRef<HTMLDivElement>(null)
+  const continueMenuTriggerRef = useRef<HTMLButtonElement>(null)
+  usePopoverKeyboard(imageMenuOpen, () => setImageMenuOpen(false), imageMenuPanelRef, imageMenuTriggerRef)
+  usePopoverKeyboard(continueMenuOpen, () => setContinueMenuOpen(false), continueMenuPanelRef, continueMenuTriggerRef)
   const continueLength = resolveContinueLength(settings.continueLength)
   const continueIntensity = resolveContinueIntensity(settings.continueIntensity)
   const lengthOption = CONTINUE_LENGTH_OPTIONS.find((option) => option.value === continueLength) ?? CONTINUE_LENGTH_OPTIONS[1]
@@ -148,7 +156,8 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
               <img src={img} alt="" className="w-20 h-20 rounded-lg object-cover border border-tavern-border" />
               <button
                 onClick={() => removeImage(i)}
-                className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-tavern-danger text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                aria-label="移除图片"
+                className="absolute -top-1.5 -right-1.5 w-7 h-7 rounded-full bg-tavern-danger text-white flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
               >
                 <X className="w-3 h-3" />
               </button>
@@ -160,7 +169,7 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
       {/* 回退按钮 */}
       {originalText !== null && (
         <div className="flex items-center justify-between mb-2 px-1">
-          <span className="text-xs text-tavern-text-muted flex items-center gap-1">
+          <span className="text-[0.8125rem] text-tavern-text-muted flex items-center gap-1">
             <Sparkles className="w-3 h-3 text-tavern-accent" />
             已润色
           </span>
@@ -169,7 +178,7 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
               setText(originalText)
               setOriginalText(null)
             }}
-            className="flex items-center gap-1 px-2 py-1 rounded text-xs text-tavern-text-soft bg-tavern-bg-card border border-tavern-border-soft hover:border-tavern-accent hover:text-tavern-accent transition-colors"
+            className="flex items-center gap-1 px-2 py-1 rounded text-[0.8125rem] text-tavern-text-soft bg-tavern-bg-card border border-tavern-border-soft hover:border-tavern-accent hover:text-tavern-accent transition-colors"
           >
             <Undo2 className="w-3 h-3" />
             回退原文
@@ -181,7 +190,7 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
       {replyTo && (
         <div className="mb-2 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-tavern-bg-soft border border-tavern-border-soft">
           <Reply className="w-3.5 h-3.5 text-tavern-accent shrink-0" />
-          <div className="min-w-0 flex-1 text-xs">
+          <div className="min-w-0 flex-1 text-[0.8125rem]">
             <span className="text-tavern-accent font-medium">
               {replyTo.role === 'user' ? (settings.userName || '用户') : replyTo.role === 'system' ? '系统' : character.name}:
             </span>
@@ -211,10 +220,10 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
               title={qr.action === 'text'
                 ? (qr.sendWithAI ? '发送并触发 AI 回复' : '仅发送消息')
                 : qr.action === 'preset' ? '切换预设' : '触发命令'}
-              className="px-2.5 py-1 rounded-lg text-xs border border-tavern-border-soft bg-tavern-bg-card text-tavern-text-soft hover:text-tavern-accent hover:border-tavern-accent disabled:opacity-50 transition-colors flex items-center gap-1"
+              className="px-2.5 py-1 rounded-lg text-[0.8125rem] border border-tavern-border-soft bg-tavern-bg-card text-tavern-text-soft hover:text-tavern-accent hover:border-tavern-accent disabled:opacity-50 transition-colors flex items-center gap-1"
             >
               {qr.hotkey != null && (
-                <span className="text-[10px] text-tavern-text-muted">Ctrl+{qr.hotkey}</span>
+                <span className="text-[0.8125rem] text-tavern-text-muted">Ctrl+{qr.hotkey}</span>
               )}
               <span className="truncate max-w-[10rem]">{qr.label}</span>
             </button>
@@ -229,12 +238,14 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
           onClick={handleImageSelect}
           className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-tavern-text-muted transition-colors hover:bg-tavern-bg-hover hover:text-tavern-accent"
           title="添加图片"
+          aria-label="添加图片"
         >
           <ImagePlus className="w-[18px] h-[18px]" />
         </button>
 
         <div className="relative shrink-0">
           <button
+            ref={imageMenuTriggerRef}
             onClick={() => setImageMenuOpen(v => !v)}
             className={cn(
               'grid h-9 w-9 place-items-center rounded-xl transition-colors',
@@ -243,36 +254,37 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
                 : 'text-tavern-text-muted hover:bg-tavern-bg-hover hover:text-tavern-accent'
             )}
             title="AI 生图"
+            aria-label="AI 生图"
+            aria-expanded={imageMenuOpen}
+            aria-haspopup="dialog"
           >
             <Wand2 className="w-[18px] h-[18px]" />
           </button>
 
           {imageMenuOpen && (
             <>
-              <div className="fixed inset-0 z-40" onClick={() => setImageMenuOpen(false)} />
+              <div className="fixed inset-0 z-40" onClick={() => { setImageMenuOpen(false); imageMenuTriggerRef.current?.focus() }} />
               <div
-                className="absolute bottom-full left-0 z-50 mb-2 w-[21rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-tavern-border bg-tavern-bg-card shadow-2xl shadow-black/25"
+                ref={imageMenuPanelRef}
+                className="absolute bottom-full left-0 z-50 mb-2 w-[24rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-tavern-border bg-tavern-bg-card shadow-2xl shadow-black/25"
                 role="dialog"
                 aria-label="生图构图设置"
               >
                 <div className="flex items-center justify-between border-b border-tavern-border-soft bg-tavern-bg-soft px-3.5 py-2.5">
                   <div>
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-tavern-text">
+                    <div className="flex items-center gap-1.5 text-[0.8125rem] font-semibold text-tavern-text">
                       <Wand2 className="h-3.5 w-3.5 text-tavern-accent" />
                       镜头设计
                     </div>
-                    <p className="mt-0.5 text-[10px] text-tavern-text-muted">对方始终是画面主体</p>
+                    <p className="mt-0.5 text-[0.8125rem] text-tavern-text-muted">对方始终是画面主体</p>
                   </div>
-                  <span className="rounded-full bg-tavern-accent-soft px-2 py-0.5 text-[9px] font-semibold tracking-wide text-tavern-accent">
-                    SCENE
-                  </span>
                 </div>
 
                 <div className="space-y-3 p-3">
                   <section>
                     <div className="mb-1.5 flex items-center justify-between px-0.5">
-                      <span className="text-[10px] font-semibold tracking-wide text-tavern-text-soft">画面重点</span>
-                      <span className="text-[9px] text-tavern-text-muted">选择后填入输入框</span>
+                      <span className="text-[0.8125rem] font-semibold tracking-wide text-tavern-text-soft">画面重点</span>
+                      <span className="text-[0.8125rem] text-tavern-text-muted">选择后填入输入框</span>
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
                       {IMAGE_SCENE_OPTIONS.map((item, index) => (
@@ -280,7 +292,7 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
                           key={item.value}
                           type="button"
                           className={cn(
-                            'group rounded-xl border border-tavern-border-soft bg-tavern-bg-soft px-2.5 py-2 text-left transition-all hover:-translate-y-px hover:border-tavern-accent/55 hover:bg-tavern-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tavern-accent/40',
+                            'group rounded-xl border border-tavern-border-soft bg-tavern-bg-soft px-2.5 py-2 text-left transition-all hover:-translate-y-px hover:border-[color-mix(in_srgb,var(--tavern-accent)_55%,transparent)] hover:bg-tavern-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--tavern-accent)_40%,transparent)]',
                             index === IMAGE_SCENE_OPTIONS.length - 1 && 'col-span-2',
                           )}
                           onClick={() => {
@@ -290,8 +302,8 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
                             setTimeout(() => textareaRef.current?.focus(), 0)
                           }}
                         >
-                          <span className="block text-[11px] font-semibold text-tavern-text group-hover:text-tavern-accent">{item.label}</span>
-                          <span className="mt-0.5 block text-[9px] leading-4 text-tavern-text-muted">{item.desc}</span>
+                          <span className="block text-[0.8125rem] font-semibold text-tavern-text group-hover:text-tavern-accent">{item.label}</span>
+                          <span className="mt-0.5 block text-[0.8125rem] leading-4 text-tavern-text-muted">{item.desc}</span>
                         </button>
                       ))}
                     </div>
@@ -299,8 +311,8 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
 
                   <section className="rounded-xl border border-tavern-border-soft bg-tavern-bg-soft p-2">
                     <div className="mb-1.5 flex items-center justify-between px-0.5">
-                      <span className="text-[10px] font-semibold tracking-wide text-tavern-text-soft">我方入镜</span>
-                      <span className="text-[9px] text-tavern-text-muted">默认不出现</span>
+                      <span className="text-[0.8125rem] font-semibold tracking-wide text-tavern-text-soft">我方入镜</span>
+                      <span className="text-[0.8125rem] text-tavern-text-muted">默认不出现</span>
                     </div>
                     <div className="grid grid-cols-4 gap-1">
                       {IMAGE_SELF_OPTIONS.map((item) => (
@@ -311,14 +323,14 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
                           aria-pressed={imageSelfMode === item.value}
                           onClick={() => setImageSelfMode(item.value)}
                           className={cn(
-                            'rounded-md px-1 py-1.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tavern-accent/40',
+                            'rounded-md px-1 py-1.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--tavern-accent)_40%,transparent)]',
                             imageSelfMode === item.value
                               ? 'bg-tavern-accent-soft text-tavern-accent'
                               : 'text-tavern-text-muted hover:bg-tavern-bg-hover hover:text-tavern-text',
                           )}
                         >
-                          <span className="block text-[10px] font-semibold">{item.label}</span>
-                          <span className="mt-0.5 block text-[8px] opacity-70">{item.desc}</span>
+                          <span className="block text-[0.8125rem] font-semibold">{item.label}</span>
+                          <span className="mt-0.5 block text-[0.8125rem] opacity-70">{item.desc}</span>
                         </button>
                       ))}
                     </div>
@@ -326,7 +338,7 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
 
                   <button
                     type="button"
-                    className="flex w-full items-center justify-between rounded-lg border border-dashed border-tavern-border px-3 py-2 text-left transition-colors hover:border-tavern-accent/60 hover:bg-tavern-accent-soft"
+                    className="flex w-full items-center justify-between rounded-lg border border-dashed border-tavern-border px-3 py-2 text-left transition-colors hover:border-[color-mix(in_srgb,var(--tavern-accent)_60%,transparent)] hover:bg-tavern-accent-soft"
                     onClick={() => {
                       const command = '/imagine '
                       setText(command)
@@ -340,8 +352,8 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
                       })
                     }}
                   >
-                    <span className="text-[11px] font-semibold text-tavern-text">自定义描述</span>
-                    <span className="text-[9px] text-tavern-text-muted">直接输入自己的提示词 →</span>
+                    <span className="text-[0.8125rem] font-semibold text-tavern-text">自定义描述</span>
+                    <span className="text-[0.8125rem] text-tavern-text-muted">直接输入自己的提示词 →</span>
                   </button>
                 </div>
               </div>
@@ -376,11 +388,11 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
                     {text.includes(' ') ? s.name : '/' + s.name}
                   </span>
                   {s.description && (
-                    <span className="text-xs text-tavern-text-muted truncate">{s.description}</span>
+                    <span className="text-[0.8125rem] text-tavern-text-muted truncate">{s.description}</span>
                   )}
                 </button>
               ))}
-              <div className="px-3 py-1 text-[10px] text-tavern-text-muted border-t border-tavern-border-soft">
+              <div className="px-3 py-1 text-[0.8125rem] text-tavern-text-muted border-t border-tavern-border-soft">
                 Tab 补全 · ↑↓ 选择 · Esc 关闭
               </div>
             </div>
@@ -405,9 +417,9 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
                 ? '正在生成回复...'
                 : '输入消息，Enter 发送，Shift+Enter 换行'
             }
-            disabled={disabled || isStreaming || isSpatialPreparing}
+            disabled={disabled || isSpatialPreparing}
             rows={1}
-            className="w-full resize-none border-none bg-transparent pt-[7.5px] pb-[4.5px] pr-1 text-sm leading-6 text-tavern-text shadow-none outline-none placeholder:text-tavern-text-muted/70 focus:ring-0"
+            className="w-full resize-none border-none bg-transparent pt-[7.5px] pb-[4.5px] pr-1 text-sm leading-6 text-tavern-text shadow-none outline-none placeholder:text-tavern-text-muted focus:ring-0"
             style={{ minHeight: '36px', maxHeight: '200px' }}
           />
         </div>
@@ -420,7 +432,7 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
                 onClick={handleAiContinue}
                 disabled={isAiProcessing}
                 className={cn(
-                  'h-9 px-2.5 rounded-l-xl border border-r-0 text-[11px] transition-colors flex items-center gap-1',
+                  'h-9 px-2.5 rounded-l-xl border border-r-0 text-[0.8125rem] transition-colors flex items-center gap-1',
                   isAiProcessing
                     ? 'border-tavern-border-soft bg-tavern-bg-soft text-tavern-text-muted cursor-not-allowed'
                     : 'border-tavern-border-soft bg-tavern-bg-soft text-tavern-text-soft hover:text-tavern-accent hover:border-tavern-accent'
@@ -435,13 +447,14 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
                 续写
               </button>
               <button
+                ref={continueMenuTriggerRef}
                 onClick={() => setContinueMenuOpen((v) => !v)}
                 disabled={isAiProcessing}
                 aria-label="续写设置"
                 aria-expanded={continueMenuOpen}
                 aria-controls="continue-settings-menu"
                 className={cn(
-                  'relative z-50 h-9 px-1.5 rounded-r-xl border text-[11px] transition-all inline-flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tavern-accent/40',
+                  'relative z-50 h-9 px-1.5 rounded-r-xl border text-[0.8125rem] transition-all inline-flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--tavern-accent)_40%,transparent)]',
                   continueMenuOpen
                     ? 'border-tavern-accent bg-tavern-accent-soft text-tavern-accent shadow-sm'
                     : 'border-tavern-border-soft bg-tavern-bg-soft text-tavern-text-muted hover:text-tavern-accent hover:border-tavern-accent',
@@ -453,8 +466,9 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
 
               {continueMenuOpen && (
                 <>
-                  <div className="fixed inset-0 z-40" onClick={() => setContinueMenuOpen(false)} />
+                  <div className="fixed inset-0 z-40" onClick={() => { setContinueMenuOpen(false); continueMenuTriggerRef.current?.focus() }} />
                   <div
+                    ref={continueMenuPanelRef}
                     id="continue-settings-menu"
                     role="dialog"
                     aria-label="续写设置"
@@ -468,12 +482,12 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
                         <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
                       </span>
                       <div>
-                        <p className="text-xs font-semibold text-tavern-text">续写设置</p>
-                        <p className="mt-0.5 text-[10px] text-tavern-text-soft/70">篇幅与剧情变化分别控制</p>
+                        <p className="text-[0.8125rem] font-semibold text-tavern-text">续写设置</p>
+                        <p className="mt-0.5 text-[0.8125rem] text-tavern-text-soft">篇幅与剧情变化分别控制</p>
                       </div>
                     </div>
 
-                    <div className="mt-3.5 rounded-lg border border-tavern-border-soft bg-tavern-bg-soft/45 p-3">
+                    <div className="mt-3.5 rounded-lg border border-tavern-border-soft bg-tavern-bg-soft p-3">
                       <ContinueTierControl
                         title="本次续写长度"
                         icon={<AlignLeft className="h-3.5 w-3.5" aria-hidden />}
@@ -499,7 +513,7 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
                 onClick={handleAiPolish}
                 disabled={isAiProcessing}
                 className={cn(
-                  'h-9 px-2.5 rounded-xl text-[11px] border transition-colors flex items-center gap-1',
+                  'h-9 px-2.5 rounded-xl text-[0.8125rem] border transition-colors flex items-center gap-1',
                   isAiProcessing
                     ? 'border-tavern-border-soft bg-tavern-bg-soft text-tavern-text-muted cursor-not-allowed'
                     : 'border-tavern-border-soft bg-tavern-bg-soft text-tavern-text-soft hover:text-tavern-accent hover:border-tavern-accent'
@@ -520,8 +534,9 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
         {isStreaming ? (
           <button
             onClick={stopStreaming}
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-tavern-danger text-white shadow-sm transition-all hover:opacity-90 active:scale-95"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-tavern-danger text-tavern-bg shadow-sm transition-all hover:opacity-90 active:scale-95"
             title="停止生成"
+            aria-label="停止生成"
           >
             <Square className="w-4 h-4" fill="currentColor" />
           </button>
@@ -536,6 +551,7 @@ export function ChatInput({ character, disabled, replyTo, onCancelReply, onOpenS
                 : 'bg-tavern-bg-soft text-tavern-text-muted/50 cursor-not-allowed'
             )}
             title="发送 (Enter)"
+            aria-label="发送 (Enter)"
           >
             <Send className="w-4 h-4" />
           </button>

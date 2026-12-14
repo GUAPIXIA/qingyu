@@ -243,7 +243,7 @@ export function LorebookKeywordLocalizationModal({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-sm font-semibold text-tavern-text">{lorebook.name}</h3>
-                <span className="rounded-full bg-tavern-bg-soft px-2 py-0.5 text-[10px] text-tavern-text-muted">
+                <span className="rounded-full bg-tavern-bg-soft px-2 py-0.5 text-[0.625rem] text-tavern-text-muted">
                   {mode === 'enrich' ? `共 ${candidates.length} 个条目` : `检测到 ${candidates.length} 个英文条目`}
                 </span>
               </div>
@@ -266,7 +266,7 @@ export function LorebookKeywordLocalizationModal({
               <div className="h-1.5 overflow-hidden rounded-full bg-tavern-border-soft">
                 <div className="h-full rounded-full bg-tavern-accent transition-all" style={{ width: `${progress}%` }} />
               </div>
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-tavern-text-muted">
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 text-[0.6875rem] text-tavern-text-muted">
                 <span>已用 {formatDuration(elapsedSeconds)}</span>
                 <span>最多同时处理 {MAX_CONCURRENT_BATCHES} 批 · 单批超时 60 秒</span>
               </div>
@@ -286,7 +286,7 @@ export function LorebookKeywordLocalizationModal({
             <div className="flex items-center justify-between px-1">
               <div>
                 <h3 className="text-sm font-medium text-tavern-text">生成结果</h3>
-                <p className="mt-0.5 text-[11px] text-tavern-text-muted">取消勾选可排除不合适的条目。</p>
+                <p className="mt-0.5 text-[0.6875rem] text-tavern-text-muted">取消勾选可排除不合适的条目。</p>
               </div>
               <button
                 type="button"
@@ -330,17 +330,17 @@ export function LorebookKeywordLocalizationModal({
                           {entry?.content || entry?.keywords.join(', ') || suggestion.entryId}
                         </div>
                         {suggestion.source && (
-                          <div className="mt-1 text-[10px] text-tavern-text-muted">
+                          <div className="mt-1 text-[0.625rem] text-tavern-text-muted">
                             由 {suggestion.source.model || suggestion.source.provider} 生成 · {new Date(suggestion.source.generatedAt).toLocaleString()}
                           </div>
                         )}
                         <div className="mt-2 flex flex-wrap items-center gap-1.5">
                           {(entry?.keywords ?? []).slice(0, 6).map((keyword) => (
-                            <span key={keyword} className="rounded-md bg-tavern-bg-soft px-1.5 py-0.5 text-[10px] text-tavern-text-muted">{keyword}</span>
+                            <span key={keyword} className="rounded-md bg-tavern-bg-soft px-1.5 py-0.5 text-[0.625rem] text-tavern-text-muted">{keyword}</span>
                           ))}
                           <Sparkles className="mx-0.5 h-3 w-3 text-tavern-accent" />
                           {suggestion.aliases.map((alias) => (
-                            <span key={alias} className="rounded-md bg-tavern-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-tavern-accent">+ {alias}</span>
+                            <span key={alias} className="rounded-md bg-tavern-accent-soft px-1.5 py-0.5 text-[0.625rem] font-medium text-tavern-accent">+ {alias}</span>
                           ))}
                         </div>
                       </div>

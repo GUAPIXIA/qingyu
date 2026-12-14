@@ -79,7 +79,7 @@ export function DialogueDirectionCard({
             onClick={() => void handleRegenerate()}
             disabled={regenerating}
             className={cn(
-              'flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors',
+              'flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[0.6875rem] font-medium transition-colors',
               regenerating
                 ? 'cursor-not-allowed text-tavern-text-muted opacity-70'
                 : 'text-tavern-text-soft hover:bg-tavern-bg-hover hover:text-tavern-accent',
@@ -108,7 +108,7 @@ export function DialogueDirectionCard({
           >
             <span
               className={cn(
-                'mt-px shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold',
+                'mt-px shrink-0 rounded-md border px-1.5 py-0.5 text-[0.6875rem] font-semibold',
                 selectedId === direction.id
                   ? 'border-tavern-accent/35 bg-tavern-bg-card text-tavern-accent'
                   : 'border-tavern-border bg-tavern-bg-card text-tavern-text-soft',
@@ -123,18 +123,18 @@ export function DialogueDirectionCard({
 
       {pendingDirection && (
         <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-tavern-warning/25 bg-tavern-warning/10 px-2.5 py-1.5">
-          <span className="text-[11px] font-medium text-tavern-text-soft">将覆盖当前草稿</span>
+          <span className="text-[0.6875rem] font-medium text-tavern-text-soft">将覆盖当前草稿</span>
           <span className="flex items-center gap-1">
             <button
               type="button"
-              className="rounded-md px-2 py-0.5 text-[11px] text-tavern-text-soft transition-colors hover:bg-tavern-bg-hover hover:text-tavern-text"
+              className="rounded-md px-2 py-0.5 text-[0.6875rem] text-tavern-text-soft transition-colors hover:bg-tavern-bg-hover hover:text-tavern-text"
               onClick={() => setPendingDirection(null)}
             >
               取消
             </button>
             <button
               type="button"
-              className="rounded-md bg-tavern-accent px-2 py-0.5 text-[11px] font-medium text-white transition-opacity hover:opacity-90"
+              className="rounded-md bg-tavern-accent px-2 py-0.5 text-[0.6875rem] font-medium text-white transition-opacity hover:opacity-90"
               onClick={() => pendingDirection && commit(pendingDirection)}
             >
               替换
@@ -144,7 +144,7 @@ export function DialogueDirectionCard({
       )}
 
       {error && directions.length === 0 && (
-        <p className="mt-1.5 px-0.5 text-[10px] text-tavern-danger">{error}</p>
+        <p className="mt-1.5 px-0.5 text-[0.625rem] text-tavern-danger">{error}</p>
       )}
 
     </div>

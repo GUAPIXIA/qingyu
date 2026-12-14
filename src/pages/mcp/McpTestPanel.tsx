@@ -2,6 +2,7 @@
  * MCP 工具调用测试面板（P-8 从 McpPage 拆分）
  */
 import { Wrench, X, Loader2, Play } from 'lucide-react'
+import { useOverlayRegistration } from '../../lib/overlayRegistry'
 import type { McpServerConfig, McpTool } from './mcpTypes'
 
 interface McpTestPanelProps {
@@ -31,6 +32,8 @@ export function McpTestPanel({
   onCall,
   onClose,
 }: McpTestPanelProps) {
+  // 修复 M13：本测试面板由父级条件渲染（挂载即打开），显式登记弹层
+  useOverlayRegistration(true)
   const selectedTool = testTool ? tools.find((t) => t.name === testTool) : undefined
 
   return (

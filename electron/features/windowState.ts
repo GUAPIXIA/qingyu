@@ -17,6 +17,8 @@ export interface WindowState {
   width: number
   height: number
   maximized: boolean
+  /** 修复 M11：上次会话解析后的明暗主题，供启动时选择窗口背景色 */
+  theme?: 'light' | 'dark'
 }
 
 const MIN_WIDTH = 900
@@ -29,8 +31,22 @@ const MIN_VISIBLE_HEIGHT = 80
 
 const log = () => createLogger('windowState')
 
+/** 最近一次已知的明暗主题（渲染层上报 / 启动时读盘），随窗口状态一起落盘 */
+let lastTheme: 'light' | 'dark' | undefined
+
 function stateFilePath(): string {
   return join(app.getPath('userData'), 'window-state.json')
+}
+
+/** 修复 M11：渲染层上报解析后的主题时持久化（合并写入，不覆盖窗口几何） */
+export function saveWindowTheme(theme: 'light' | 'dark'): void {
+  lastTheme = theme
+  try {
+    const stored = readJson<Partial<WindowState>>(stateFilePath()) ?? {}
+    writeJson(stateFilePath(), { ...stored, theme })
+  } catch (error) {
+    log().warn('保存窗口主题失败', { error: error instanceof Error ? error.message : String(error) })
+  }
 }
 
 /** 把保存的 bounds 收敛到当前显示器可见区域 */
@@ -39,7 +55,7 @@ function clampToVisibleArea(state: WindowState): WindowState {
   const height = Math.max(MIN_HEIGHT, Math.round(state.height))
   const displays = screen.getAllDisplays()
   if (state.x === undefined || state.y === undefined || displays.length === 0) {
-    return { width, height, maximized: state.maximized }
+    return { width, height, maximized: state.maximized, theme: state.theme }
   }
 
   const x = state.x
@@ -50,22 +66,25 @@ function clampToVisibleArea(state: WindowState): WindowState {
     const overlapY = Math.min(y + height, area.y + area.height) - Math.max(y, area.y)
     return overlapX >= MIN_VISIBLE_WIDTH && overlapY >= MIN_VISIBLE_HEIGHT
   })
-  if (visible) return { x, y, width, height, maximized: state.maximized }
+  if (visible) return { x, y, width, height, maximized: state.maximized, theme: state.theme }
 
   log().warn('保存的窗口位置不在任何显示器内，回退为默认尺寸并居中', { x, y, width, height })
-  return { width, height, maximized: state.maximized }
+  return { width, height, maximized: state.maximized, theme: state.theme }
 }
 
 /** 读取上次退出时的窗口状态（损坏 / 缺失时返回默认值） */
 export function loadWindowState(): WindowState {
   const stored = readJson<Partial<WindowState>>(stateFilePath())
   if (!stored || typeof stored !== 'object') return { ...DEFAULT_STATE }
+  const theme = stored.theme === 'light' || stored.theme === 'dark' ? stored.theme : undefined
+  lastTheme = theme
   return clampToVisibleArea({
     x: typeof stored.x === 'number' && Number.isFinite(stored.x) ? stored.x : undefined,
     y: typeof stored.y === 'number' && Number.isFinite(stored.y) ? stored.y : undefined,
     width: typeof stored.width === 'number' && Number.isFinite(stored.width) ? stored.width : DEFAULT_STATE.width,
     height: typeof stored.height === 'number' && Number.isFinite(stored.height) ? stored.height : DEFAULT_STATE.height,
     maximized: stored.maximized === true,
+    theme,
   })
 }
 
@@ -83,6 +102,7 @@ export function trackWindowState(win: BrowserWindow): void {
         width: bounds.width,
         height: bounds.height,
         maximized: win.isMaximized(),
+        ...(lastTheme ? { theme: lastTheme } : {}),
       }
       writeJson(stateFilePath(), state)
     } catch (error) {

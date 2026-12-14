@@ -50,13 +50,16 @@ export function ConfirmDialog({
         </p>
       )}
       <div className="flex justify-end gap-2 mt-6">
-        <button className="btn-secondary" onClick={onClose} disabled={busy}>
+        {/* 修复 M2：默认按钮（Enter/初始焦点）—— 非破坏性确认落在主按钮；
+            破坏性确认落在「取消」，Enter 不会触发删除（buttons.md › Role） */}
+        <button className="btn-secondary" onClick={onClose} disabled={busy} {...(danger ? { 'data-modal-primary': true } : {})}>
           {cancelText}
         </button>
         <button
           className={danger ? 'btn-danger' : 'btn-primary'}
           onClick={handleConfirm}
           disabled={busy}
+          {...(!danger ? { 'data-modal-primary': true } : {})}
         >
           {busy ? confirmBusyText : confirmText}
         </button>

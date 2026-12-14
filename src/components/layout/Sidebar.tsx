@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useUIStore } from '../../store/useUIStore'
 import { useSettingsStore } from '../../store/useSettingsStore'
 import { cn } from '../../lib/utils'
+import { useOverlayRegistration } from '../../lib/overlayRegistry'
 import { logError } from '../../lib/logger'
 import { flushSpatialBoard } from '../../lib/spatialFlush'
 import { isConnectionConfigured } from '../../utils/defaults'
@@ -35,7 +36,7 @@ import { MorphingIcon } from '../common/MorphingIcon'
  *   侧栏不再被十几个同级项摊平，也不依赖分组折叠记忆；
  * - 设置固定在底部，与连接状态同处一行。
  */
-interface SidebarItem {
+export interface SidebarItem {
   to: string
   label: string
   icon: typeof MessageSquare
@@ -69,8 +70,20 @@ const SETTINGS_ITEM: SidebarItem = { to: '/settings', label: '设置', icon: Set
 const HELP_ITEM: SidebarItem = { to: '/help', label: '帮助', icon: HelpCircle }
 const ANNOUNCEMENTS_ITEM: SidebarItem = { to: '/announcements', label: '公告', icon: Megaphone }
 
+/** 修复 M8：导航标签单一事实源 —— 命令面板等入口复用，避免「聊天/对话」「人设/身份」命名漂移 */
+export const SIDEBAR_NAV_ITEMS: SidebarItem[] = [
+  ...SESSION_ITEMS,
+  ...LIBRARY_ITEMS,
+  ...SERVICE_ITEMS,
+  ...MORE_ITEMS,
+  SETTINGS_ITEM,
+  HELP_ITEM,
+  ANNOUNCEMENTS_ITEM,
+]
+
 // 展开态：34px 行高、9px 圆角，激活只用「白底 + 左侧 2px 强调条」两个信号
-const ROW_ITEM = "relative flex w-full items-center gap-3 h-[38px] px-3 rounded-[10px] text-[13px] transition-[color,background-color] duration-150 after:content-[''] after:absolute after:left-0 after:top-2 after:bottom-2 after:w-[2px] after:rounded-full"
+// 修复 H3：字号用 rem，随「字体大小」设置缩放（0.8125rem = 基准 16px 下的 13px）
+const ROW_ITEM = "relative flex w-full items-center gap-3 h-[38px] px-3 rounded-[10px] text-[0.8125rem] transition-[color,background-color] duration-150 after:content-[''] after:absolute after:left-0 after:top-2 after:bottom-2 after:w-[2px] after:rounded-full"
 // 收起态：40px 图标行
 const RAIL_ITEM = "relative flex h-10 w-full items-center justify-center rounded-xl transition-colors duration-150 after:content-[''] after:absolute after:left-0 after:top-2.5 after:bottom-2.5 after:w-[2px] after:rounded-full"
 const ROW_ACTIVE = 'bg-tavern-bg-card text-tavern-text after:bg-tavern-accent'
@@ -210,6 +223,8 @@ export function Sidebar() {
   const moreButtonRef = useRef<HTMLButtonElement>(null)
   const morePanelRef = useRef<HTMLDivElement>(null)
   const [moreOpen, setMoreOpen] = useState(false)
+  // 修复 M13：显式登记弹层
+  useOverlayRegistration(moreOpen)
   const [moreAnchor, setMoreAnchor] = useState<{ left: number; bottom: number } | null>(null)
 
   const closeMore = useCallback(() => setMoreOpen(false), [])
@@ -230,7 +245,11 @@ export function Sidebar() {
   useEffect(() => {
     if (!moreOpen) return
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeMore()
+      if (event.key === 'Escape') {
+        closeMore()
+        // 修复 M3：Esc 关闭后焦点归还触发按钮
+        moreButtonRef.current?.focus()
+      }
     }
     const onResize = () => closeMore()
     window.addEventListener('keydown', onKeyDown)
@@ -244,6 +263,26 @@ export function Sidebar() {
       cancelAnimationFrame(frame)
     }
   }, [moreOpen, closeMore])
+
+  // 修复 M3：「更多」浮层内 ↑↓ 循环、Tab 收口（焦点陷阱），键盘不再逃逸到背景
+  const handleMorePanelKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const links = Array.from(morePanelRef.current?.querySelectorAll<HTMLAnchorElement>('a') ?? [])
+    if (links.length === 0) return
+    const idx = links.indexOf(document.activeElement as HTMLAnchorElement)
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      const next = event.key === 'ArrowDown'
+        ? (idx + 1) % links.length
+        : (idx - 1 + links.length) % links.length
+      links[next]?.focus()
+    } else if (event.key === 'Tab') {
+      event.preventDefault()
+      const next = event.shiftKey
+        ? (idx - 1 + links.length) % links.length
+        : (idx + 1) % links.length
+      links[next]?.focus()
+    }
+  }
 
   // 切页 / 收起侧栏时浮层不再有意义（首次挂载不触发，避免无谓状态写入）
   const firstRenderRef = useRef(true)
@@ -293,11 +332,12 @@ export function Sidebar() {
 
   const morePanel = moreOpen && moreAnchor && createPortal(
     <>
-      <div className="fixed inset-0 z-40" onClick={closeMore} aria-hidden />
+      <div className="fixed inset-0 z-40" onClick={() => { closeMore(); moreButtonRef.current?.focus() }} aria-hidden />
       <div
         ref={morePanelRef}
         role="dialog"
         aria-label="更多入口"
+        onKeyDown={handleMorePanelKeyDown}
         style={{ left: moreAnchor.left, bottom: moreAnchor.bottom }}
         className="fixed z-50 w-44 rounded-xl border border-tavern-border bg-tavern-bg-card p-1.5 shadow-xl"
       >
@@ -312,7 +352,7 @@ export function Sidebar() {
             aria-label={item.label}
             className={({ isActive }) =>
               cn(
-                'flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[12.5px] transition-colors',
+                'flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[0.78125rem] transition-colors',
                 isActive
                   ? 'bg-tavern-bg-hover text-tavern-text'
                   : 'text-tavern-text-soft hover:bg-tavern-bg-hover hover:text-tavern-text',
@@ -385,13 +425,15 @@ export function Sidebar() {
             >
               <MorphingIcon icon={PanelLeft} className="w-[18px] h-[18px]" />
             </button>
-            <span
-              className={cn(
-                'mt-1.5 h-2 w-2 shrink-0 rounded-full',
-                isConnected ? 'bg-tavern-success animate-pulse-soft' : 'bg-tavern-danger',
+            {/* 修复 M10：收起态连接状态不能只靠红绿颜色 —— 断开时圆点内加「!」形状冗余，并补 sr-only 文本 */}
+            <span className="mt-1.5 grid h-3 w-3 shrink-0 place-items-center" title={modelLabel}>
+              {isConnected ? (
+                <span className="h-2 w-2 rounded-full bg-tavern-success animate-pulse-soft" />
+              ) : (
+                <span className="grid h-3 w-3 place-items-center rounded-full bg-tavern-danger text-[0.5rem] font-bold leading-none text-tavern-bg">!</span>
               )}
-              title={modelLabel}
-            />
+              <span className="sr-only">{isConnected ? `已连接：${modelLabel}` : '未连接'}</span>
+            </span>
           </div>
         ) : (
           <>
@@ -414,7 +456,7 @@ export function Sidebar() {
               <span
                 className={cn('h-1.5 w-1.5 shrink-0 rounded-full', isConnected ? 'bg-tavern-success animate-pulse-soft' : 'bg-tavern-danger')}
               />
-              <span className="truncate text-[11.5px] text-tavern-text-muted" title={modelLabel}>
+              <span className="truncate text-[0.71875rem] text-tavern-text-muted" title={modelLabel}>
                 {modelLabel}
               </span>
             </div>

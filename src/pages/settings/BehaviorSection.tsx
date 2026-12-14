@@ -37,7 +37,7 @@ function BehaviorGroup({ icon, title, description, children }: BehaviorGroupProp
         </span>
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-tavern-text">{title}</h3>
-          <p className="mt-0.5 text-[11px] leading-relaxed text-tavern-text-muted">{description}</p>
+          <p className="mt-0.5 text-[0.6875rem] leading-relaxed text-tavern-text-muted">{description}</p>
         </div>
       </div>
       <div className="divide-y divide-tavern-border-soft px-4">{children}</div>
@@ -57,13 +57,14 @@ function ToggleSetting({
   onChange: (value: boolean) => void
 }) {
   return (
-    <div className="flex items-center justify-between gap-5 py-3.5">
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-tavern-text">{label}</p>
-        <p className="mt-0.5 text-xs leading-relaxed text-tavern-text-muted">{description}</p>
-      </div>
+    // 修复 L3：整行 label 可点击切换（button 为 labelable 元素，点击文本即触发）
+    <label className="flex items-center justify-between gap-5 py-3.5 cursor-pointer">
+      <span className="min-w-0">
+        <span className="block text-sm font-medium text-tavern-text">{label}</span>
+        <span className="block mt-0.5 text-xs leading-relaxed text-tavern-text-muted">{description}</span>
+      </span>
       <Toggle label={label} checked={checked} onChange={onChange} />
-    </div>
+    </label>
   )
 }
 
@@ -164,7 +165,7 @@ export function BehaviorSection({ settings, updateSettings }: BehaviorSectionPro
                   </button>
                 ))}
               </div>
-              <p className="mt-2.5 text-[11px] leading-relaxed text-tavern-text-muted">设为 0 时完全关闭封面模糊效果。</p>
+              <p className="mt-2.5 text-[0.6875rem] leading-relaxed text-tavern-text-muted">设为 0 时完全关闭封面模糊效果。</p>
             </div>
           </BehaviorGroup>
         </div>
@@ -198,7 +199,7 @@ export function BehaviorSection({ settings, updateSettings }: BehaviorSectionPro
                     )}
                   >
                     <span className="block text-xs font-semibold">{option.shortLabel}</span>
-                    <span className="mt-1 block text-[10px] leading-relaxed text-tavern-text-muted">{option.description}</span>
+                    <span className="mt-1 block text-[0.625rem] leading-relaxed text-tavern-text-muted">{option.description}</span>
                   </button>
                 )
               })}

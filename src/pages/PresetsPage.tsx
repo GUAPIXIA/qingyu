@@ -491,7 +491,7 @@ TopP: <0-1>
                                 </span>
                               )}
                               {preset.promptMode === 'modular' && (
-                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-tavern-bg-hover text-tavern-text-soft text-[11px] shrink-0">
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-tavern-bg-hover text-tavern-text-soft text-[0.6875rem] shrink-0">
                                   <Layers className="w-3 h-3 text-tavern-accent" />
                                   {preset.sourceFormat === 'sillytavern' ? 'ST 编排' : '条目编排'}
                                 </span>
@@ -763,7 +763,7 @@ TopP: <0-1>
                   <option key={mode} value={mode}>{RESPONSE_LENGTH_LABELS[mode]}</option>
                 ))}
               </select>
-              <p className="mt-1 text-[11px] text-tavern-text-muted">系统会按篇幅自动安排输出，无需填写 Token。</p>
+              <p className="mt-1 text-[0.6875rem] text-tavern-text-muted">系统会按篇幅自动安排输出，无需填写 Token。</p>
             </div>
 
             <div>
@@ -806,7 +806,7 @@ TopP: <0-1>
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
                 高级参数
-                <span className="ml-auto text-[11px] text-tavern-text-muted font-normal">
+                <span className="ml-auto text-[0.6875rem] text-tavern-text-muted font-normal">
                   {presetAdvancedOpen ? '收起' : '温度、上限等'}
                 </span>
                 <MorphingIcon icon={presetAdvancedOpen ? ChevronDown : ChevronRight} className="w-3 h-3" />

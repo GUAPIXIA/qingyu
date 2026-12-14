@@ -171,7 +171,7 @@ export function SessionSwitcher({
               aria-label="会话排序"
               className="flex items-center gap-1 rounded-lg bg-tavern-bg px-1.5 py-1 border border-tavern-border-soft"
             >
-              <span className="text-[10px] text-tavern-text-muted shrink-0">排序</span>
+              <span className="text-[0.625rem] text-tavern-text-muted shrink-0">排序</span>
               {([
                 { value: 'recent' as const, label: '最近使用' },
                 { value: 'name' as const, label: '名称' },
@@ -182,7 +182,7 @@ export function SessionSwitcher({
                   aria-pressed={sortBy === option.value}
                   onClick={() => setSortBy(option.value)}
                   className={cn(
-                    'rounded-md px-1.5 py-0.5 text-[10px] transition-colors',
+                    'rounded-md px-1.5 py-0.5 text-[0.625rem] transition-colors',
                     sortBy === option.value
                       ? 'bg-tavern-accent-soft text-tavern-accent font-semibold'
                       : 'text-tavern-text-muted hover:bg-tavern-bg-hover hover:text-tavern-text'
@@ -300,7 +300,7 @@ export function SessionSwitcher({
                   )}
                 >
                   {s.title}
-                  <span className="text-[10px] text-tavern-text-muted ml-1" aria-hidden="true">({s.messageCount ?? 0})</span>
+                  <span className="text-[0.625rem] text-tavern-text-muted ml-1" aria-hidden="true">({s.messageCount ?? 0})</span>
                 </button>
               )}
               <button

@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { ConfirmDialog } from '../common/ConfirmDialog'
-import { Edit2, Copy, Reply, RotateCcw, Trash2, VolumeX, Languages, GitBranch, RefreshCw, Loader2 } from 'lucide-react'
-import { Pause, Play, Volume2 } from 'lucide'
+import { Edit2, Reply, RotateCcw, Trash2, VolumeX, Languages, GitBranch, RefreshCw, Loader2 } from 'lucide-react'
+import { Pause, Play, Volume2, Copy, Check } from 'lucide'
 import { MorphingIcon } from '../common/MorphingIcon'
 import type { Message, Character } from '../../../shared/types'
 import { useChatStore } from '../../store/useChatStore'
@@ -52,6 +52,15 @@ export const MessageActionBar = React.memo(function MessageActionBar({
   const [ttsState, setTtsState] = useState<'idle' | 'speaking' | 'paused'>('idle')
   const [regenerating, setRegenerating] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  // 修复 L1：复制成功的低噪反馈 —— Copy 短暂变形为 Check（2s），不再静默
+  const [copied, setCopied] = useState(false)
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => { if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current) }, [])
+  const markCopied = () => {
+    setCopied(true)
+    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current)
+    copiedTimerRef.current = setTimeout(() => setCopied(false), 2000)
+  }
   const audioRef = useRef<HTMLAudioElement | null>(null)
   /** DeepSeek 分句朗读队列控制（wav 单段体积可控，逐句合成首句更快出声） */
   const deepseekCtlRef = useRef<{
@@ -79,6 +88,7 @@ export const MessageActionBar = React.memo(function MessageActionBar({
     // BUG-31 修复：处理 clipboard 写入失败（权限/焦点丢失等），避免静默失败
     try {
       await navigator.clipboard.writeText(message.content)
+      markCopied()
     } catch {
       // 回退方案：隐藏 textarea + execCommand
       try {
@@ -90,6 +100,7 @@ export const MessageActionBar = React.memo(function MessageActionBar({
         ta.select()
         document.execCommand('copy')
         document.body.removeChild(ta)
+        markCopied()
       } catch {
         useChatStore.setState({ error: '复制失败：无法访问剪贴板' })
       }
@@ -341,7 +352,7 @@ export const MessageActionBar = React.memo(function MessageActionBar({
     }
   }
 
-  const iconBtn = 'p-1.5 rounded text-tavern-text-muted hover:text-tavern-text hover:bg-tavern-bg-hover transition-colors'
+  const iconBtn = 'p-2 rounded text-tavern-text-muted hover:text-tavern-text hover:bg-tavern-bg-hover transition-colors'
 
   // 删除确认（三个布局分支共用；早退分支必须一并渲染，否则删除按钮失效）
   const deleteConfirm = (
@@ -364,16 +375,16 @@ export const MessageActionBar = React.memo(function MessageActionBar({
   if (bare) {
     return (
       <>
-      <div className="flex items-center justify-center gap-1 mt-1 opacity-0 group-hover:opacity-100 transition-opacity">
-        <button className={iconBtn} onClick={onEdit} title="编辑"><Edit2 className="w-3.5 h-3.5" /></button>
-        <button className={iconBtn} onClick={handleCopy} title="复制"><Copy className="w-3.5 h-3.5" /></button>
+      <div className="flex items-center justify-center gap-1.5 mt-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 transition-opacity">
+        <button className={iconBtn} onClick={onEdit} title="编辑" aria-label="编辑"><Edit2 className="w-3.5 h-3.5" /></button>
+        <button className={iconBtn} onClick={handleCopy} title={copied ? '已复制' : '复制'} aria-label={copied ? '已复制' : '复制'}><MorphingIcon icon={copied ? Check : Copy} className="w-3.5 h-3.5" /></button>
         {onReply && (
-          <button className="p-1.5 rounded text-tavern-text-muted hover:text-tavern-accent hover:bg-tavern-bg-hover transition-colors" onClick={onReply} title="引用回复"><Reply className="w-3.5 h-3.5" /></button>
+          <button className="p-2 rounded text-tavern-text-muted hover:text-tavern-accent hover:bg-tavern-bg-hover transition-colors" onClick={onReply} title="引用回复" aria-label="引用回复"><Reply className="w-3.5 h-3.5" /></button>
         )}
-        <button className="p-1.5 rounded text-tavern-text-muted hover:text-tavern-accent hover:bg-tavern-bg-hover transition-colors disabled:opacity-50" disabled={regenerating} onClick={handleRegenerateImage} title="重新生图">
+        <button className="p-2 rounded text-tavern-text-muted hover:text-tavern-accent hover:bg-tavern-bg-hover transition-colors disabled:opacity-50" disabled={regenerating} onClick={handleRegenerateImage} title="重新生图" aria-label="重新生图">
           {regenerating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
         </button>
-        <button className="p-1.5 rounded text-tavern-text-muted hover:text-tavern-danger hover:bg-tavern-bg-hover transition-colors" onClick={() => setConfirmDelete(true)} title="删除"><Trash2 className="w-3.5 h-3.5" /></button>
+        <button className="p-2 rounded text-tavern-text-muted hover:text-tavern-danger hover:bg-tavern-bg-hover transition-colors" onClick={() => setConfirmDelete(true)} title="删除" aria-label="删除"><Trash2 className="w-3.5 h-3.5" /></button>
       </div>
       {deleteConfirm}
       </>
@@ -384,20 +395,20 @@ export const MessageActionBar = React.memo(function MessageActionBar({
   if (isUser) {
     return (
       <>
-      <div className={cn('flex items-center gap-1 mt-1 opacity-0 group-hover:opacity-100 transition-opacity flex-row-reverse')}>
-        <button className={iconBtn} onClick={onEdit} title="编辑"><Edit2 className="w-3.5 h-3.5" /></button>
-        <button className={iconBtn} onClick={handleCopy} title="复制"><Copy className="w-3.5 h-3.5" /></button>
+      <div className={cn('flex items-center gap-1.5 mt-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 transition-opacity flex-row-reverse')}>
+        <button className={iconBtn} onClick={onEdit} title="编辑" aria-label="编辑"><Edit2 className="w-3.5 h-3.5" /></button>
+        <button className={iconBtn} onClick={handleCopy} title={copied ? '已复制' : '复制'} aria-label={copied ? '已复制' : '复制'}><MorphingIcon icon={copied ? Check : Copy} className="w-3.5 h-3.5" /></button>
         <button
           className={iconBtn}
           onClick={handleBranch}
-          title="从此处分支"
+          title="从此处分支" aria-label="从此处分支"
         >
           <GitBranch className="w-3.5 h-3.5" />
         </button>
         <button
-          className="p-1.5 rounded text-tavern-text-muted hover:text-tavern-danger hover:bg-tavern-bg-hover transition-colors"
+          className="p-2 rounded text-tavern-text-muted hover:text-tavern-danger hover:bg-tavern-bg-hover transition-colors"
           onClick={() => setConfirmDelete(true)}
-          title="删除"
+          title="删除" aria-label="删除"
         >
           <Trash2 className="w-3.5 h-3.5" />
         </button>
@@ -409,14 +420,14 @@ export const MessageActionBar = React.memo(function MessageActionBar({
 
   // AI / 系统消息
   return (
-    <div className="flex items-center gap-1 mt-1 opacity-0 group-hover:opacity-100 transition-opacity">
-      <button className={iconBtn} onClick={onEdit} title="编辑"><Edit2 className="w-3.5 h-3.5" /></button>
-      <button className={iconBtn} onClick={handleCopy} title="复制"><Copy className="w-3.5 h-3.5" /></button>
+    <div className="flex items-center gap-1.5 mt-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 transition-opacity">
+      <button className={iconBtn} onClick={onEdit} title="编辑" aria-label="编辑"><Edit2 className="w-3.5 h-3.5" /></button>
+      <button className={iconBtn} onClick={handleCopy} title={copied ? '已复制' : '复制'} aria-label={copied ? '已复制' : '复制'}><MorphingIcon icon={copied ? Check : Copy} className="w-3.5 h-3.5" /></button>
       {!isSystem && character && (
         <button
           className={iconBtn}
           onClick={handleRegenerate}
-          title="重新生成"
+          title="重新生成" aria-label="重新生成"
           disabled={isStreaming}
         >
           <RotateCcw className="w-3.5 h-3.5" />
@@ -426,13 +437,14 @@ export const MessageActionBar = React.memo(function MessageActionBar({
         <>
           <button
             className={cn(
-              'p-1.5 rounded transition-colors',
+              'p-2 rounded transition-colors',
               ttsState !== 'idle'
                 ? 'text-tavern-accent bg-tavern-accent-soft'
                 : 'text-tavern-text-muted hover:text-tavern-text hover:bg-tavern-bg-hover'
             )}
             onClick={handleSpeak}
             title={ttsState === 'speaking' ? '暂停' : ttsState === 'paused' ? '继续' : (showTranslation && translatedText ? '朗读译文' : '朗读')}
+            aria-label={ttsState === 'speaking' ? '暂停' : ttsState === 'paused' ? '继续' : (showTranslation && translatedText ? '朗读译文' : '朗读')}
           >
             <MorphingIcon
               icon={ttsState === 'speaking' ? Pause : ttsState === 'paused' ? Play : Volume2}
@@ -441,20 +453,21 @@ export const MessageActionBar = React.memo(function MessageActionBar({
           </button>
           {ttsState !== 'idle' && (
             <button
-              className="p-1.5 rounded text-tavern-text-muted hover:text-tavern-danger hover:bg-tavern-bg-hover transition-colors"
+              className="p-2 rounded text-tavern-text-muted hover:text-tavern-danger hover:bg-tavern-bg-hover transition-colors"
               onClick={handleStopSpeak}
-              title="停止朗读"
+              title="停止朗读" aria-label="停止朗读"
             >
               <VolumeX className="w-3.5 h-3.5" />
             </button>
           )}
           <button
             className={cn(
-              'p-1.5 rounded transition-colors',
+              'p-2 rounded transition-colors',
               showTranslation ? 'text-tavern-accent bg-tavern-accent-soft' : (isTranslating ? 'text-tavern-accent animate-pulse' : 'text-tavern-text-muted hover:text-tavern-text hover:bg-tavern-bg-hover')
             )}
             onClick={handleTranslate}
             title={showTranslation ? '切回原文' : isTranslating ? '翻译中...' : '翻译'}
+            aria-label={showTranslation ? '切回原文' : isTranslating ? '翻译中...' : '翻译'}
             disabled={isTranslating}
           >
             <Languages className="w-3.5 h-3.5" />
@@ -464,25 +477,25 @@ export const MessageActionBar = React.memo(function MessageActionBar({
       <button
         className={iconBtn}
         onClick={handleBranch}
-        title="从此处分支"
+        title="从此处分支" aria-label="从此处分支"
       >
         <GitBranch className="w-3.5 h-3.5" />
       </button>
       {/* 重新生图（仅 system 生图消息） */}
       {isSystem && message.content && (
         <button
-          className="p-1.5 rounded text-tavern-text-muted hover:text-tavern-accent hover:bg-tavern-bg-hover transition-colors disabled:opacity-50"
+          className="p-2 rounded text-tavern-text-muted hover:text-tavern-accent hover:bg-tavern-bg-hover transition-colors disabled:opacity-50"
           disabled={regenerating}
           onClick={handleRegenerateImage}
-          title="重新生图"
+          title="重新生图" aria-label="重新生图"
         >
           {regenerating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
         </button>
       )}
       <button
-        className="p-1.5 rounded text-tavern-text-muted hover:text-tavern-danger hover:bg-tavern-bg-hover transition-colors"
+        className="p-2 rounded text-tavern-text-muted hover:text-tavern-danger hover:bg-tavern-bg-hover transition-colors"
         onClick={() => setConfirmDelete(true)}
-        title="删除"
+        title="删除" aria-label="删除"
       >
         <Trash2 className="w-3.5 h-3.5" />
       </button>

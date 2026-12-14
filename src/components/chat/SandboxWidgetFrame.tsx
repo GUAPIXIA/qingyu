@@ -338,12 +338,12 @@ export function SandboxWidgetFrame({
       {shouldRenderIframe ? (
         <div className="absolute top-1.5 right-1.5 z-10 flex items-center gap-0.5 px-1 py-0.5 rounded-lg border border-tavern-border/70 bg-tavern-bg-card/85 backdrop-blur-sm shadow-sm opacity-0 pointer-events-none group-hover/widget:opacity-100 group-hover/widget:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto transition-opacity duration-150">
           {widget.truncated && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 dark:text-amber-400">
+            <span className="text-[0.625rem] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 dark:text-amber-400">
               超 512KB 已截断
             </span>
           )}
           {heightCapped && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-tavern-accent-soft text-tavern-accent">
+            <span className="text-[0.625rem] px-1.5 py-0.5 rounded bg-tavern-accent-soft text-tavern-accent">
               框内可滚动
             </span>
           )}
@@ -358,7 +358,7 @@ export function SandboxWidgetFrame({
               {headerMeta.label}
             </span>
             {widget.truncated && (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 dark:text-amber-400 border border-amber-500/25">
+              <span className="text-[0.625rem] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 dark:text-amber-400 border border-amber-500/25">
                 源码超 512KB 已截断
               </span>
             )}
@@ -372,7 +372,7 @@ export function SandboxWidgetFrame({
         <div>
           {showSource ? (
             <div className="p-3">
-              <pre className="text-[11px] leading-relaxed font-mono text-tavern-text-soft bg-tavern-bg/75 border border-tavern-border-soft/70 rounded-lg p-2.5 max-h-80 overflow-auto whitespace-pre-wrap select-text">
+              <pre className="text-[0.6875rem] leading-relaxed font-mono text-tavern-text-soft bg-tavern-bg/75 border border-tavern-border-soft/70 rounded-lg p-2.5 max-h-80 overflow-auto whitespace-pre-wrap select-text">
                 {widget.html}
               </pre>
             </div>

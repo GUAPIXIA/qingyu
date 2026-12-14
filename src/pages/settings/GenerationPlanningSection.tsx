@@ -38,9 +38,9 @@ const EMPTY_CAPABILITY: NonNullable<ConnectionProfile['capabilityOverride']> = {
 function Metric({ label, value, suffix }: { label: string; value: string | number; suffix?: string }) {
   return (
     <div className="rounded-xl border border-tavern-border-soft bg-tavern-bg-card/55 px-3 py-2.5">
-      <dt className="text-[10px] font-medium uppercase tracking-[0.14em] text-tavern-text-muted">{label}</dt>
+      <dt className="text-[0.625rem] font-medium uppercase tracking-[0.14em] text-tavern-text-muted">{label}</dt>
       <dd className="mt-1 font-mono text-sm font-semibold tabular-nums text-tavern-text">
-        {value}{suffix && <span className="ml-1 text-[10px] font-normal text-tavern-text-muted">{suffix}</span>}
+        {value}{suffix && <span className="ml-1 text-[0.625rem] font-normal text-tavern-text-muted">{suffix}</span>}
       </dd>
     </div>
   )
@@ -130,7 +130,7 @@ export function GenerationPlanningSection({ settings, updateSettings }: Props) {
                 推理空间、连续性与上下文共享同一份计划；回复长度可在每个对话的快捷设置中随时调整。
               </p>
             </div>
-            <span className="shrink-0 rounded-full border border-tavern-success/25 bg-tavern-success/10 px-2 py-1 text-[10px] font-semibold text-tavern-success">
+            <span className="shrink-0 rounded-full border border-tavern-success/25 bg-tavern-success/10 px-2 py-1 text-[0.625rem] font-semibold text-tavern-success">
               推理保护已开启
             </span>
           </div>
@@ -142,7 +142,7 @@ export function GenerationPlanningSection({ settings, updateSettings }: Props) {
               <span className="flex items-center gap-2 text-xs font-semibold text-tavern-text-soft">
                 <BrainCircuit className="h-3.5 w-3.5 text-tavern-accent" /> 思考强度
               </span>
-              <span className="rounded-full bg-tavern-accent/15 px-2 py-0.5 text-[10px] font-medium text-tavern-accent">
+              <span className="rounded-full bg-tavern-accent/15 px-2 py-0.5 text-[0.625rem] font-medium text-tavern-accent">
                 推理保护已开启（W11 常开）
               </span>
             </div>
@@ -154,34 +154,35 @@ export function GenerationPlanningSection({ settings, updateSettings }: Props) {
             >
               {EFFORT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label} · {option.detail}</option>)}
             </select>
-            <p className="mt-2 text-[11px] text-tavern-text-muted">G1 后门控常开；端点不支持所选档位时会保守降级，不会无限重试。</p>
+            <p className="mt-2 text-[0.6875rem] text-tavern-text-muted">G1 后门控常开；端点不支持所选档位时会保守降级，不会无限重试。</p>
           </div>
 
           <div className="bg-tavern-bg-card/70 p-4">
             <div className="flex items-center justify-between gap-4">
               <div>
                 <p className="flex items-center gap-2 text-xs font-semibold text-tavern-text-soft"><ShieldCheck className="h-3.5 w-3.5 text-tavern-success" /> 连续性保护</p>
-                <p className="mt-1 text-[11px] leading-relaxed text-tavern-text-muted">避免与最近事实、已完成动作和已说过的信息矛盾或重复。</p>
+                <p className="mt-1 text-[0.6875rem] leading-relaxed text-tavern-text-muted">避免与最近事实、已完成动作和已说过的信息矛盾或重复。</p>
               </div>
-              <span className="rounded-full bg-tavern-success/10 px-2 py-1 text-[10px] font-semibold text-tavern-success">始终开启</span>
+              <span className="rounded-full bg-tavern-success/10 px-2 py-1 text-[0.625rem] font-semibold text-tavern-success">始终开启</span>
             </div>
           </div>
 
           <div className="grid gap-px bg-tavern-border-soft lg:col-span-2">
-            <div className="flex items-center justify-between gap-4 bg-tavern-bg-card/70 p-4">
-              <div>
-                <p className="text-xs font-semibold text-tavern-text-soft">自动补全结尾</p>
-                <p className="mt-0.5 text-[11px] text-tavern-text-muted">仅在长度触顶且没有稳定结尾时尝试一次。</p>
-              </div>
+            {/* 修复 L3：整行 label 可点击切换 */}
+            <label className="flex items-center justify-between gap-4 bg-[color-mix(in_srgb,var(--tavern-bg-card)_70%,transparent)] p-4 cursor-pointer">
+              <span>
+                <span className="block text-xs font-semibold text-tavern-text-soft">自动补全结尾</span>
+                <span className="block mt-0.5 text-[0.6875rem] text-tavern-text-muted">仅在长度触顶且没有稳定结尾时尝试一次。</span>
+              </span>
               <Toggle label="自动补全结尾" checked={settings.autoTailRepairEnabled !== false} onChange={(autoTailRepairEnabled) => updateSettings({ autoTailRepairEnabled })} />
-            </div>
-            <div className="flex items-center justify-between gap-4 bg-tavern-bg-card/70 p-4">
-              <div>
-                <p className="text-xs font-semibold text-tavern-text-soft">自动前缀缓存（Prompt Caching）</p>
-                <p className="mt-0.5 text-[11px] text-tavern-text-muted">长对话自动复用系统设定与历史前缀，减少重复输入 Token 消耗并加快首字响应；不支持的中转会自动降级。</p>
-              </div>
+            </label>
+            <label className="flex items-center justify-between gap-4 bg-[color-mix(in_srgb,var(--tavern-bg-card)_70%,transparent)] p-4 cursor-pointer">
+              <span>
+                <span className="block text-xs font-semibold text-tavern-text-soft">自动前缀缓存（Prompt Caching）</span>
+                <span className="block mt-0.5 text-[0.6875rem] text-tavern-text-muted">长对话自动复用系统设定与历史前缀，减少重复输入 Token 消耗并加快首字响应；不支持的中转会自动降级。</span>
+              </span>
               <Toggle label="自动前缀缓存" checked={settings.promptCachingEnabled !== false} onChange={(promptCachingEnabled) => updateSettings({ promptCachingEnabled })} />
-            </div>
+            </label>
           </div>
         </div>
       </div>
@@ -223,14 +224,14 @@ export function GenerationPlanningSection({ settings, updateSettings }: Props) {
                     <input aria-label="自定义输出能力" type="number" min="1" disabled={!capability.enabled} value={capability.outputLimit ?? ''} onChange={(event) => updateCapability({ outputLimit: Math.max(0, Number(event.target.value) || 0) || undefined })} placeholder="跟随模型档案" className="input mt-1.5 w-full font-mono text-sm disabled:opacity-50" />
                   </label>
                 </div>
-                <p className="mt-3 text-[11px] leading-relaxed text-tavern-text-muted">若需限制单轮输出长度，可在预设「高级参数」中设置输出上限；一般保持「自动」即可。</p>
+                <p className="mt-3 text-[0.6875rem] leading-relaxed text-tavern-text-muted">若需限制单轮输出长度，可在预设「高级参数」中设置输出上限；一般保持「自动」即可。</p>
               </div>
 
               <div className="rounded-2xl border border-tavern-border-soft bg-tavern-bg-soft/25 p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="flex items-center gap-2 text-sm font-semibold text-tavern-text"><Activity className="h-4 w-4 text-tavern-accent" /> 脱敏运行诊断</p>
-                    <p className="mt-0.5 text-[11px] text-tavern-text-muted">不包含 API Key、完整端点、提示词或回复正文。</p>
+                    <p className="mt-0.5 text-[0.6875rem] text-tavern-text-muted">不包含 API Key、完整端点、提示词或回复正文。</p>
                   </div>
                   <button type="button" aria-label="刷新生成诊断" onClick={() => void refreshDiagnostics()} disabled={loading} className="btn-secondary !px-2.5 !py-1.5 text-xs"><RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />刷新</button>
                 </div>
@@ -248,28 +249,28 @@ export function GenerationPlanningSection({ settings, updateSettings }: Props) {
                       <div className="rounded-xl border border-tavern-border-soft bg-tavern-bg-card/55 p-3">
                         <div className="flex items-center justify-between gap-3">
                           <p className="text-xs font-semibold text-tavern-text-soft">端点门控探测</p>
-                          <button type="button" onClick={() => void resetProbe()} disabled={loading || !diagnostics.gateProbe} className="text-[11px] text-tavern-accent disabled:opacity-40">重置探测</button>
+                          <button type="button" onClick={() => void resetProbe()} disabled={loading || !diagnostics.gateProbe} className="text-[0.6875rem] text-tavern-accent disabled:opacity-40">重置探测</button>
                         </div>
                         {diagnostics.gateProbe ? (
-                          <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-tavern-text-muted">
+                          <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[0.6875rem] text-tavern-text-muted">
                             <dt>方式</dt><dd className="text-right font-mono text-tavern-text-soft">{diagnostics.gateProbe.knob}</dd>
                             <dt>参数接受</dt><dd className="text-right">{diagnostics.gateProbe.knobAccepted === false ? '拒绝' : '未拒绝'}</dd>
                             <dt>关闭被忽略</dt><dd className="text-right">{diagnostics.gateProbe.disableIgnored ? '是' : '否'}</dd>
                             <dt>推理用量上报</dt><dd className="text-right">{diagnostics.gateProbe.reportsReasoningUsage ? '是' : '未知'}</dd>
                           </dl>
-                        ) : <p className="mt-2 text-[11px] text-tavern-text-muted">尚无此端点的门控探测记录。</p>}
+                        ) : <p className="mt-2 text-[0.6875rem] text-tavern-text-muted">尚无此端点的门控探测记录。</p>}
                       </div>
 
                       <div className="rounded-xl border border-tavern-border-soft bg-tavern-bg-card/55 p-3">
                         <p className="text-xs font-semibold text-tavern-text-soft">近期用量档案</p>
                         {mainUsage ? (
-                          <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-tavern-text-muted">
+                          <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[0.6875rem] text-tavern-text-muted">
                             <dt>样本</dt><dd className="text-right font-mono">{mainUsage.profile.sampleCount}</dd>
                             <dt>Reasoning P90</dt><dd className="text-right font-mono">{mainUsage.profile.reasoningP90 ?? '未知'}</dd>
                             <dt>正文 P95</dt><dd className="text-right font-mono">{mainUsage.profile.bodyVisibleCharsP95 ?? '未知'}</dd>
                             <dt>推理挤占率</dt><dd className="text-right font-mono">{(mainUsage.profile.reasoningFilledRate * 100).toFixed(1)}%</dd>
                           </dl>
-                        ) : <p className="mt-2 text-[11px] text-tavern-text-muted">尚无主对话聚合样本。</p>}
+                        ) : <p className="mt-2 text-[0.6875rem] text-tavern-text-muted">尚无主对话聚合样本。</p>}
                       </div>
                     </div>
 
@@ -287,9 +288,9 @@ export function GenerationPlanningSection({ settings, updateSettings }: Props) {
                           <Metric label="调用次数" value={last.attempts} />
                           <Metric label="结果" value={last.terminationCause ?? last.finishReason} />
                         </dl>
-                      ) : <p className="mt-2 text-[11px] text-tavern-text-muted">尚无可显示的请求记录。</p>}
+                      ) : <p className="mt-2 text-[0.6875rem] text-tavern-text-muted">尚无可显示的请求记录。</p>}
                     </div>
-                    <p className="mt-3 text-[10px] text-tavern-text-muted">已扫描 {diagnostics.observationStore.scannedRecords} 条；跳过损坏行 {diagnostics.observationStore.skippedLines} 条。诊断文件路径不会暴露给界面。</p>
+                    <p className="mt-3 text-[0.625rem] text-tavern-text-muted">已扫描 {diagnostics.observationStore.scannedRecords} 条；跳过损坏行 {diagnostics.observationStore.skippedLines} 条。诊断文件路径不会暴露给界面。</p>
                   </>
                 )}
               </div>

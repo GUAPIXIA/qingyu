@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { BarChart3, Trash2, Download, Hash, Type, Cpu, Zap } from 'lucide-react'
 import { cn } from '../lib/utils'
+import { useOverlayRegistration } from '../lib/overlayRegistry'
 import { formatCharCount } from '../utils/charCounter'
 import { resolveUsageTimeZone, startOfUsageDay } from '../../shared/usageDate'
 import { useSettingsStore } from '../store/useSettingsStore'
@@ -32,6 +33,8 @@ export function UsagePage() {
   const [timeRange, setTimeRange] = useState<TimeRange>('all')
   const [chartMetricOverride, setChartMetricOverride] = useState<ChartMetric | null>(null)
   const [showClearConfirm, setShowClearConfirm] = useState(false)
+  // 修复 M13：显式登记弹层
+  useOverlayRegistration(showClearConfirm)
   const [loadError, setLoadError] = useState<string | null>(null)
   // 分组 key -> 显示名称映射
   const [keyNameMap, setKeyNameMap] = useState<Record<string, string>>({})
@@ -282,7 +285,7 @@ export function UsagePage() {
                 <Cpu className="w-4 h-4 text-tavern-accent" /> 总 Token
               </span>
               {!hasTokenData && (summary?.totalChars ?? 0) > 0 && (
-                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[10px] leading-none dark:bg-amber-900/30 dark:text-amber-300">
+                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[0.625rem] leading-none dark:bg-amber-900/30 dark:text-amber-300">
                   仅历史字符
                 </span>
               )}
@@ -310,7 +313,7 @@ export function UsagePage() {
               </span>
               <span
                 className={cn(
-                  'rounded-full px-2 py-0.5 text-[10px] font-medium',
+                  'rounded-full px-2 py-0.5 text-[0.625rem] font-medium',
                   promptCachingEnabled
                     ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                     : 'bg-tavern-bg-hover text-tavern-text-muted',
@@ -335,7 +338,7 @@ export function UsagePage() {
                 style={{ width: `${Math.min(100, Math.max(0, cacheHitRate))}%` }}
               />
             </div>
-            <div className="text-[11px] text-tavern-text-muted mt-1">
+            <div className="text-[0.6875rem] text-tavern-text-muted mt-1">
               {summaryCacheWriteTokens > 0
                 ? `缓存写入 ${formatTokenCount(summaryCacheWriteTokens)} Token`
                 : '长对话自动复用前缀减少重复输入'}
@@ -379,7 +382,7 @@ export function UsagePage() {
                 <div className="text-sm font-medium">
                   {activeChartMetric === 'tokens' ? '每日 Token 用量趋势' : '每日字符用量趋势'}
                 </div>
-                <div className="flex items-center rounded-lg bg-tavern-bg/70 p-0.5 border border-tavern-border-soft text-[11px]">
+                <div className="flex items-center rounded-lg bg-tavern-bg/70 p-0.5 border border-tavern-border-soft text-[0.6875rem]">
                   {(
                     [
                       { value: 'tokens', label: 'Token' },
@@ -402,7 +405,7 @@ export function UsagePage() {
                   ))}
                 </div>
               </div>
-              <span className="rounded-full border border-tavern-border-soft bg-tavern-bg px-2.5 py-1 text-[10px] font-medium text-tavern-text-soft tabular-nums">
+              <span className="rounded-full border border-tavern-border-soft bg-tavern-bg px-2.5 py-1 text-[0.625rem] font-medium text-tavern-text-soft tabular-nums">
                 峰值 {formatMetricValue(maxDailyValue)}
               </span>
             </div>
@@ -435,14 +438,14 @@ export function UsagePage() {
                           className="group/bar relative min-h-[4px] w-full rounded-t bg-tavern-accent shadow-sm transition-[height,background-color] hover:bg-tavern-accent-hover"
                           style={{ height: `${Math.max(height, 4)}%` }}
                         >
-                          <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md border border-tavern-border bg-tavern-bg-card px-2 py-1 text-[10px] font-medium text-tavern-text opacity-0 shadow-lg transition-opacity group-hover/bar:opacity-100">
+                          <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md border border-tavern-border bg-tavern-bg-card px-2 py-1 text-[0.625rem] font-medium text-tavern-text opacity-0 shadow-lg transition-opacity group-hover/bar:opacity-100">
                             {tooltipText}
                           </span>
                         </div>
                       </div>
                       <span
                         aria-hidden={!showAxisLabel}
-                        className="w-full whitespace-nowrap text-center text-[11px] font-medium text-tavern-text-muted dark:text-tavern-text-soft"
+                        className="w-full whitespace-nowrap text-center text-[0.6875rem] font-medium text-tavern-text-muted dark:text-tavern-text-soft"
                       >
                         {showAxisLabel ? d.key.slice(5) : '\u00A0'}
                       </span>
@@ -523,7 +526,7 @@ export function UsagePage() {
                         {hasRowTokens && cr > 0 ? (
                           <span className="inline-flex items-center gap-1.5">
                             <span className="text-emerald-600 dark:text-emerald-400">{formatTokenCount(cr)}</span>
-                            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[0.625rem] font-medium text-emerald-600 dark:text-emerald-400">
                               {rowHitPct}%
                             </span>
                           </span>

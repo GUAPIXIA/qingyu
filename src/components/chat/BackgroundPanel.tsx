@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { X, Upload, Sun, Waves, Trees, Moon, Cloud, Flame, Image } from 'lucide-react'
 import { useCharacterStore } from '../../store/useCharacterStore'
 import { cn } from '../../lib/utils'
+import { useOverlayRegistration } from '../../lib/overlayRegistry'
 
 interface BackgroundPanelProps {
   open: boolean
@@ -18,6 +19,8 @@ export const PRESET_GRADIENTS = [
 ] as const
 
 export function BackgroundPanel({ open, onClose }: BackgroundPanelProps) {
+  // 修复 M13：显式登记弹层
+  useOverlayRegistration(open)
   // P-6 修复：字段级选择器订阅
   const currentCharacter = useCharacterStore((s) => s.currentCharacter)
   const saveCharacter = useCharacterStore((s) => s.saveCharacter)
@@ -134,7 +137,7 @@ export function BackgroundPanel({ open, onClose }: BackgroundPanelProps) {
                   )}
                 >
                   <div className="w-full aspect-video rounded" style={{ background: g.css }} />
-                  <span className="text-[10px] text-tavern-text-soft leading-none">{g.label}</span>
+                  <span className="text-[0.625rem] text-tavern-text-soft leading-none">{g.label}</span>
                 </button>
               ))}
             </div>
@@ -193,7 +196,7 @@ export function BackgroundPanel({ open, onClose }: BackgroundPanelProps) {
               onTouchEnd={saveSliderValues}
               className="w-full accent-tavern-accent"
             />
-            <div className="flex justify-between text-[10px] text-tavern-text-muted">
+            <div className="flex justify-between text-[0.625rem] text-tavern-text-muted">
               <span>淡</span>
               <span>浓</span>
             </div>
@@ -215,7 +218,7 @@ export function BackgroundPanel({ open, onClose }: BackgroundPanelProps) {
               onTouchEnd={saveSliderValues}
               className="w-full accent-tavern-accent"
             />
-            <div className="flex justify-between text-[10px] text-tavern-text-muted">
+            <div className="flex justify-between text-[0.625rem] text-tavern-text-muted">
               <span>清晰</span>
               <span>模糊</span>
             </div>
@@ -227,7 +230,7 @@ export function BackgroundPanel({ open, onClose }: BackgroundPanelProps) {
               <label className="label">图片位置</label>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <span className="text-[10px] text-tavern-text-muted">水平: {posX}%</span>
+                  <span className="text-[0.625rem] text-tavern-text-muted">水平: {posX}%</span>
                   <input
                     type="range"
                     min="0"
@@ -239,7 +242,7 @@ export function BackgroundPanel({ open, onClose }: BackgroundPanelProps) {
                   />
                 </div>
                 <div>
-                  <span className="text-[10px] text-tavern-text-muted">垂直: {posY}%</span>
+                  <span className="text-[0.625rem] text-tavern-text-muted">垂直: {posY}%</span>
                   <input
                     type="range"
                     min="0"
@@ -269,7 +272,7 @@ export function BackgroundPanel({ open, onClose }: BackgroundPanelProps) {
                 onChange={(e) => updateBg({ scale: Number(e.target.value) })}
                 className="w-full accent-tavern-accent"
               />
-              <div className="flex justify-between text-[10px] text-tavern-text-muted">
+              <div className="flex justify-between text-[0.625rem] text-tavern-text-muted">
                 <span>缩小</span>
                 <span>放大</span>
               </div>

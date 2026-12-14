@@ -138,7 +138,7 @@ export function LorebookDebugPanel({ live, preview }: LorebookDebugPanelProps) {
           <TextSearch className="h-3.5 w-3.5" />
           当前模拟
         </button>
-        <div className="ml-auto flex items-center gap-2 px-2 text-[11px] text-tavern-text-muted">
+        <div className="ml-auto flex items-center gap-2 px-2 text-[0.6875rem] text-tavern-text-muted">
           <Clock3 className="h-3.5 w-3.5" />
           {formatTime(diagnostics.createdAt)} · {diagnostics.generationType}
         </div>
@@ -166,7 +166,7 @@ export function LorebookDebugPanel({ live, preview }: LorebookDebugPanelProps) {
         <div className="h-1.5 overflow-hidden rounded-full bg-tavern-border-soft">
           <div className={cn('h-full rounded-full transition-all', budgetPercent >= 90 ? 'bg-amber-500' : 'bg-tavern-accent')} style={{ width: `${budgetPercent}%` }} />
         </div>
-        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-tavern-text-muted">
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[0.6875rem] text-tavern-text-muted">
           <span>书级裁剪 {summary.bookBudgetDropped}</span>
           <span>全局裁剪 {summary.globalBudgetDropped}</span>
           <span>不计预算 {summary.ignoredBudgetTokens} tokens</span>
@@ -188,7 +188,7 @@ export function LorebookDebugPanel({ live, preview }: LorebookDebugPanelProps) {
               type="button"
               onClick={() => setFilter(value)}
               className={cn(
-                'shrink-0 rounded px-2.5 py-1.5 text-[11px] transition-colors',
+                'shrink-0 rounded px-2.5 py-1.5 text-[0.6875rem] transition-colors',
                 filter === value ? 'bg-tavern-bg text-tavern-text shadow-sm' : 'text-tavern-text-muted hover:text-tavern-text',
               )}
             >
@@ -225,10 +225,10 @@ export function LorebookDebugPanel({ live, preview }: LorebookDebugPanelProps) {
         <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-xs font-medium text-tavern-text">
           <Database className="h-3.5 w-3.5 text-tavern-accent" />
           全局扫描文本（去噪后）
-          <span className="ml-auto text-[11px] font-normal text-tavern-text-muted">{diagnostics.scan.messageCount} 条消息</span>
+          <span className="ml-auto text-[0.6875rem] font-normal text-tavern-text-muted">{diagnostics.scan.messageCount} 条消息</span>
           <ChevronDown className="h-3.5 w-3.5 text-tavern-text-muted transition-transform group-open:rotate-180" />
         </summary>
-        <pre className="max-h-44 overflow-auto border-t border-tavern-border-soft px-3 py-3 whitespace-pre-wrap break-words font-mono text-[11px] leading-5 text-tavern-text-soft">{diagnostics.scan.cleanedText || '（扫描文本为空）'}</pre>
+        <pre className="max-h-44 overflow-auto border-t border-tavern-border-soft px-3 py-3 whitespace-pre-wrap break-words font-mono text-[0.6875rem] leading-5 text-tavern-text-soft">{diagnostics.scan.cleanedText || '（扫描文本为空）'}</pre>
       </details>
     </div>
   )
@@ -243,14 +243,14 @@ function MetricCard({ icon: Icon, label, value, hint, tone = 'neutral' }: {
 }) {
   return (
     <div className="rounded-xl border border-tavern-border-soft bg-tavern-bg p-3">
-      <div className="flex items-center gap-1.5 text-[11px] text-tavern-text-muted"><Icon className="h-3.5 w-3.5" />{label}</div>
+      <div className="flex items-center gap-1.5 text-[0.6875rem] text-tavern-text-muted"><Icon className="h-3.5 w-3.5" />{label}</div>
       <div className={cn(
         'mt-2 font-mono text-lg font-semibold tracking-tight text-tavern-text',
         tone === 'accent' && 'text-tavern-accent',
         tone === 'success' && 'text-emerald-600 dark:text-emerald-400',
         tone === 'warning' && 'text-amber-600 dark:text-amber-300',
       )}>{value}</div>
-      <div className="mt-0.5 text-[10px] text-tavern-text-muted">{hint}</div>
+      <div className="mt-0.5 text-[0.625rem] text-tavern-text-muted">{hint}</div>
     </div>
   )
 }
@@ -270,16 +270,16 @@ function EntryTrace({ detail, expanded, onToggle }: { detail: LoreTriggerDetail;
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
             <span className="truncate text-xs font-medium text-tavern-text">{detail.name}</span>
-            <span className="hidden truncate font-mono text-[10px] text-tavern-text-muted sm:block">{detail.key}</span>
+            <span className="hidden truncate font-mono text-[0.625rem] text-tavern-text-muted sm:block">{detail.key}</span>
           </div>
-          <div className="mt-0.5 truncate text-[10px] text-tavern-text-muted">
+          <div className="mt-0.5 truncate text-[0.625rem] text-tavern-text-muted">
             {detail.bookName} · {detail.reason ? LORE_TRIGGER_REASON_LABELS[detail.reason] : activationLabels[detail.activationSource ?? 'keyword']}
             {detail.fallbackReason && <span className="text-amber-600 dark:text-amber-400"> · 词法兜底</span>}
           </div>
         </div>
-        {detail.score !== undefined && <span className="font-mono text-[11px] text-tavern-text-soft">{detail.score.toFixed(3)}</span>}
+        {detail.score !== undefined && <span className="font-mono text-[0.6875rem] text-tavern-text-soft">{detail.score.toFixed(3)}</span>}
         <span className={cn(
-          'rounded-full px-2 py-0.5 text-[10px] font-medium',
+          'rounded-full px-2 py-0.5 text-[0.625rem] font-medium',
           injected && 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
           dropped && 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
           !injected && !dropped && 'bg-tavern-bg-soft text-tavern-text-muted',
@@ -288,7 +288,7 @@ function EntryTrace({ detail, expanded, onToggle }: { detail: LoreTriggerDetail;
       </button>
 
       {expanded && (
-        <div className="border-t border-tavern-border-soft bg-tavern-bg-soft/35 px-3 py-3 text-[11px]">
+        <div className="border-t border-tavern-border-soft bg-tavern-bg-soft/35 px-3 py-3 text-[0.6875rem]">
           <div className="grid grid-cols-2 gap-x-4 gap-y-2 md:grid-cols-4">
             <TraceValue label="触发来源" value={detail.activationSource ? activationLabels[detail.activationSource] : '—'} />
             <TraceValue label="关键词分" value={detail.keywordHits?.toFixed(3) ?? '—'} />
@@ -347,5 +347,5 @@ function EntryTrace({ detail, expanded, onToggle }: { detail: LoreTriggerDetail;
 }
 
 function TraceValue({ label, value }: { label: string; value: string }) {
-  return <div><div className="text-[10px] text-tavern-text-muted">{label}</div><div className="mt-0.5 font-mono text-tavern-text-soft">{value}</div></div>
+  return <div><div className="text-[0.625rem] text-tavern-text-muted">{label}</div><div className="mt-0.5 font-mono text-tavern-text-soft">{value}</div></div>
 }

@@ -8,6 +8,7 @@ import { useCharacterStore } from '../../store/useCharacterStore'
 import { getEffectiveLorebookIds } from '../../../shared/chat-core/lorebook'
 import { lorebookCache } from '../../features/lorebook/lorebookCache'
 import { cn } from '../../lib/utils'
+import { useOverlayRegistration } from '../../lib/overlayRegistry'
 import { logError } from '../../lib/logger'
 import { RESPONSE_LENGTH_LABELS, resolveResponsePolicy } from '../../../shared/responsePolicy'
 import {
@@ -53,6 +54,8 @@ export function QuickSettingsPanel({
   onSetDialogueDirections,
   onPresetUpdated,
 }: QuickSettingsPanelProps) {
+  // 修复 M13：显式登记弹层
+  useOverlayRegistration(open)
   // P-6 修复：字段级选择器订阅
   const chatActivePresetId = useChatStore((s) => s.activePresetId)
   const chatActiveLorebookIds = useChatStore((s) => s.activeLorebookIds)
@@ -80,6 +83,21 @@ export function QuickSettingsPanel({
   // 连接测试
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+
+  // 桌面键盘惯例：Esc 关闭面板；打开时把焦点移入面板，关闭后由触发按钮自然收回。
+  // onClose 用 ref 持有：父级传内联箭头函数，若进 deps 会在每次父渲染时重跑 effect 并把焦点抢回面板。
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+  useEffect(() => {
+    if (!open) return
+    panelRef.current?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
   const activePreset = presets.find((p) => p.id === activePresetId)
   const quickToggleEntries = useMemo(() => {
     if (!isModularPreset(activePreset)) return []
@@ -280,15 +298,21 @@ export function QuickSettingsPanel({
   return (
     <>
       {/* 遮罩 */}
-      {open && <div className="fixed inset-0 z-30" onClick={onClose} />}
+      {open && <div className="fixed inset-0 z-30" aria-hidden="true" onClick={onClose} />}
 
       {/* 面板：使用 inset-y-0 贴合主容器高度（避免 .route-enter transform 容器下 height:100vh 叠加 30px 标题栏导致底部被裁切无法滚到底） */}
-      <div className={cn(
-        'quick-settings-panel fixed right-0 inset-y-0 w-[360px] max-w-full bg-tavern-bg-card border-l border-tavern-border z-40 transition-transform duration-300 flex flex-col overflow-hidden',
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label={isGroup ? '群聊快捷设置' : '快捷设置'}
+        className={cn(
+        'quick-settings-panel fixed right-0 inset-y-0 w-[360px] max-w-full bg-tavern-bg-card border-l border-tavern-border z-40 transition-transform duration-300 flex flex-col overflow-hidden focus:outline-none',
         open ? 'translate-x-0' : 'translate-x-full'
       )}>
         {/* 头部 */}
-        <div className="shrink-0 flex items-center justify-between px-5 h-14 border-b border-tavern-border-soft bg-tavern-bg-card/95 backdrop-blur z-10">
+        <div className="shrink-0 flex items-center justify-between px-5 h-14 border-b border-tavern-border-soft bg-tavern-bg-card z-10">
           <h3 className="font-display font-bold flex items-center gap-2 text-[15px]">
             <Sliders className="w-4 h-4 text-tavern-accent" />
             {isGroup ? '群聊快捷设置' : '快捷设置'}
@@ -309,10 +333,11 @@ export function QuickSettingsPanel({
                 <div className="flex items-center gap-1.5">
                   <button
                     onClick={() => setModelExpanded(!modelExpanded)}
-                    className="flex items-center gap-1.5 flex-1 min-w-0 px-2 py-1 rounded-md text-xs bg-tavern-bg-soft border border-tavern-border-soft hover:border-tavern-border transition-colors text-left"
+                    aria-expanded={modelExpanded}
+                    className="flex items-center gap-1.5 flex-1 min-w-0 px-2 py-1.5 rounded-md text-[0.8125rem] bg-tavern-bg-soft border border-tavern-border-soft hover:border-tavern-border transition-colors text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--color-accent)_45%,transparent)]"
                   >
                     <span className="truncate flex-1">{settings.activeModel || '选择模型'}</span>
-                    <ChevronDown className={cn('w-3 h-3 shrink-0 text-tavern-text-muted transition-transform', modelExpanded && 'rotate-180')} />
+                    <ChevronDown className={cn('w-3.5 h-3.5 shrink-0 text-tavern-text-muted transition-transform', modelExpanded && 'rotate-180')} />
                   </button>
                   <QuickIconButton
                     onClick={refreshModels}
@@ -334,21 +359,22 @@ export function QuickSettingsPanel({
                   <div className="space-y-1 animate-fade-in">
                     {modelList.length > 8 && (
                       <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-tavern-bg-soft border border-tavern-border-soft">
-                        <Search className="w-3 h-3 text-tavern-text-muted shrink-0" />
+                        <Search className="w-3.5 h-3.5 text-tavern-text-muted shrink-0" />
                         <input
-                          className="bg-transparent text-xs flex-1 outline-none placeholder:text-tavern-text-muted"
+                          className="bg-transparent text-[0.8125rem] flex-1 outline-none placeholder:text-tavern-text-muted"
                           placeholder="搜索模型..."
+                          aria-label="搜索模型"
                           value={modelSearch}
                           onChange={e => setModelSearch(e.target.value)}
                         />
                         {modelSearch && (
                           <QuickIconButton compact label="清除模型搜索" onClick={() => setModelSearch('')}>
-                            <X className="w-3 h-3" />
+                            <X className="w-3.5 h-3.5" />
                           </QuickIconButton>
                         )}
                       </div>
                     )}
-                    <div className="max-h-40 overflow-y-auto -mx-0.5 px-0.5 space-y-0.5">
+                    <div className="max-h-40 overflow-y-auto -mx-0.5 px-0.5 space-y-0.5" role="listbox" aria-label="模型列表">
                       {modelList
                         .filter(m => !modelSearch || m.toLowerCase().includes(modelSearch.toLowerCase()))
                         .map((m) => {
@@ -356,21 +382,23 @@ export function QuickSettingsPanel({
                           return (
                             <button
                               key={m}
+                              role="option"
+                              aria-selected={isActive}
                               onClick={() => {
                                 updateSettings({ activeModel: m })
                                 setModelExpanded(false)
                                 setModelSearch('')
                               }}
                               className={cn(
-                                'w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-left text-xs transition-colors truncate',
+                                'w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-left text-[0.8125rem] transition-colors truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--color-accent)_45%,transparent)]',
                                 isActive
-                                  ? 'bg-tavern-accent-soft text-tavern-accent'
+                                  ? 'bg-tavern-accent-soft text-tavern-accent-hover dark:text-tavern-accent'
                                   : 'hover:bg-tavern-bg-hover text-tavern-text-soft'
                               )}
                             >
                               <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', isActive ? 'bg-tavern-accent' : 'bg-tavern-border')} />
                               <span className="truncate">{m}</span>
-                              {isActive && <span className="ml-auto text-[11px] text-tavern-accent shrink-0">当前</span>}
+                              {isActive && <span className="ml-auto text-[0.8125rem] text-tavern-accent-hover dark:text-tavern-accent shrink-0">当前</span>}
                             </button>
                           )
                         })}
@@ -379,8 +407,8 @@ export function QuickSettingsPanel({
                 )}
               </div>
             ) : modelListLoading ? (
-              <div className="flex items-center gap-2 py-1.5 text-xs text-tavern-text-muted">
-                <RefreshCw className="w-3 h-3 animate-spin" />
+              <div className="flex items-center gap-2 py-1.5 text-[0.8125rem] text-tavern-text-muted">
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                 获取模型列表...
               </div>
             ) : (
@@ -388,7 +416,8 @@ export function QuickSettingsPanel({
               <div className="flex items-center gap-1.5">
                 <input
                   type="text"
-                  className="input text-xs flex-1 min-w-0"
+                  className="input text-[0.8125rem] flex-1 min-w-0"
+                  aria-label="模型名称"
                   value={settings.activeModel}
                   onChange={(e) => updateSettings({ activeModel: e.target.value })}
                   placeholder="输入模型名称"
@@ -403,8 +432,8 @@ export function QuickSettingsPanel({
               </div>
             )}
             {testResult && (
-              <p className={cn('text-xs mt-1.5 flex items-start gap-1', testResult.success ? 'text-tavern-success' : 'text-tavern-danger')}>
-                {testResult.success ? <CheckCircle2 className="w-3 h-3 shrink-0 mt-px" /> : <XCircle className="w-3 h-3 shrink-0 mt-px" />}
+              <p className={cn('text-[0.8125rem] mt-1.5 flex items-start gap-1', testResult.success ? 'text-tavern-success' : 'text-tavern-danger')}>
+                {testResult.success ? <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-px" /> : <XCircle className="w-3.5 h-3.5 shrink-0 mt-px" />}
                 <span className="break-all">{testResult.message}</span>
               </p>
             )}
@@ -414,7 +443,7 @@ export function QuickSettingsPanel({
           <Section icon={Sparkles} title="预设">
             <select
               aria-label={isGroup ? '群聊预设' : '对话预设'}
-              className="input text-xs"
+              className="input text-[0.8125rem]"
               value={activePresetId ?? ''}
               onChange={(e) => changeActivePreset(e.target.value || null)}
             >
@@ -424,7 +453,7 @@ export function QuickSettingsPanel({
               ))}
             </select>
             {activePreset && (
-              <div className="mt-2 grid grid-cols-3 gap-1.5 text-xs text-tavern-text-muted">
+              <div className="mt-2 grid grid-cols-3 gap-1.5 text-[0.8125rem] text-tavern-text-muted">
                 <ParamChip label="温度" value={activePreset.temperature} />
                 <ParamChip label="Top P" value={activePreset.topP} />
                 <ParamChip
@@ -440,31 +469,32 @@ export function QuickSettingsPanel({
                 <button
                   type="button"
                   onClick={() => setPresetEntriesExpanded((v) => !v)}
-                  className="w-full flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-tavern-text-soft hover:text-tavern-accent transition-colors"
+                  className="w-full flex items-center gap-1.5 px-2.5 py-1.5 text-[0.8125rem] text-tavern-text-soft hover:text-tavern-accent-hover dark:hover:text-tavern-accent transition-colors"
+                  aria-expanded={presetEntriesExpanded}
                 >
                   <Layers className="w-3.5 h-3.5 text-tavern-accent shrink-0" />
                   <span>预设条目快捷开关</span>
-                  <span className="ml-auto text-[11px] text-tavern-text-muted">
+                  <span className="ml-auto text-[0.8125rem] text-tavern-text-muted">
                     {quickToggleEntries.filter((e) => e.enabled).length}/{quickToggleEntries.length}
                   </span>
-                  <ChevronDown className={cn('w-3 h-3 shrink-0 text-tavern-text-muted transition-transform', presetEntriesExpanded && 'rotate-180')} />
+                  <ChevronDown className={cn('w-3.5 h-3.5 shrink-0 text-tavern-text-muted transition-transform', presetEntriesExpanded && 'rotate-180')} />
                 </button>
                 {presetEntriesExpanded && (
                   <div className="px-2 pb-2 space-y-1 max-h-44 overflow-y-auto">
                     {quickToggleEntries.map((entry) => (
                       <label
                         key={entry.id}
-                        className="flex items-center gap-2 px-1.5 py-1 rounded hover:bg-tavern-bg-hover cursor-pointer text-xs text-tavern-text-soft"
+                        className="flex items-center gap-2 px-1.5 py-1 rounded hover:bg-tavern-bg-hover cursor-pointer text-[0.8125rem] text-tavern-text-soft"
                       >
                         <input
                           type="checkbox"
                           checked={entry.enabled}
                           onChange={() => void handleTogglePresetEntry(entry.id)}
-                          className="shrink-0"
+                          className="shrink-0 h-4 w-4 accent-[var(--color-accent)]"
                         />
                         <span className="truncate flex-1">{entry.name}</span>
                         {entry.injectionPosition === 'in_chat' && (
-                          <span className="text-[10px] text-amber-500 shrink-0">@{entry.injectionDepth ?? 4}</span>
+                          <span className="text-[0.8125rem] text-amber-700 dark:text-amber-400 shrink-0">@{entry.injectionDepth ?? 4}</span>
                         )}
                       </label>
                     ))}
@@ -485,7 +515,7 @@ export function QuickSettingsPanel({
             }
           >
             {lorebooks.length === 0 ? (
-              <p className="text-xs text-tavern-text-muted py-1">暂无世界书</p>
+              <p className="text-[0.8125rem] text-tavern-text-muted py-1">暂无世界书</p>
             ) : (
               <>
                 {/* 已选中芯片 + 展开按钮 */}
@@ -499,13 +529,13 @@ export function QuickSettingsPanel({
                       <span
                         key={id}
                         className={cn(
-                          'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-xs border transition-colors',
+                          'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[0.8125rem] border transition-colors',
                           isActive
-                            ? 'bg-tavern-accent-soft text-tavern-accent border-tavern-accent-soft'
+                            ? 'bg-tavern-accent-soft text-tavern-accent-hover dark:text-tavern-accent-hover dark:text-tavern-accent border-tavern-accent-soft'
                             : 'bg-tavern-bg-soft text-tavern-text-muted border-tavern-border-soft'
                         )}
                       >
-                        <Lock className="w-2.5 h-2.5 shrink-0" />
+                        <Lock className="w-3.5 h-3.5 shrink-0" />
                         <span className="max-w-[80px] truncate">{lb.name}</span>
                         {!isActive && (
                           <QuickIconButton
@@ -513,7 +543,7 @@ export function QuickSettingsPanel({
                             onClick={() => changeActiveLorebooks([...activeLorebookIds, id])}
                             label={`激活世界书 ${lb.name}`}
                           >
-                            <ChevronDown className="w-3 h-3 rotate-[-90deg]" />
+                            <ChevronDown className="w-3.5 h-3.5 rotate-[-90deg]" />
                           </QuickIconButton>
                         )}
                       </span>
@@ -523,7 +553,7 @@ export function QuickSettingsPanel({
                   {manualLorebookIds.map(id => {
                     const lb = lorebooks.find(l => l.id === id)
                     return lb ? (
-                      <span key={id} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-xs bg-tavern-bg-soft text-tavern-text-soft border border-tavern-border-soft">
+                      <span key={id} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[0.8125rem] bg-tavern-bg-soft text-tavern-text-soft border border-tavern-border-soft">
                         {lb.name}
                         <QuickIconButton
                           compact
@@ -531,17 +561,18 @@ export function QuickSettingsPanel({
                           onClick={() => changeActiveLorebooks(activeLorebookIds.filter(i => i !== id))}
                           label={`移除世界书 ${lb.name}`}
                         >
-                          <X className="w-3 h-3" />
+                          <X className="w-3.5 h-3.5" />
                         </QuickIconButton>
                       </span>
                     ) : null
                   })}
                   <button
                     onClick={() => setLorebookExpanded(!lorebookExpanded)}
-                    className="text-xs text-tavern-text-muted hover:text-tavern-text transition-colors ml-0.5"
+                    aria-expanded={lorebookExpanded}
+                    className="text-[0.8125rem] text-tavern-text-muted hover:text-tavern-text transition-colors ml-0.5 px-2 py-1.5 rounded-md hover:bg-tavern-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--color-accent)_45%,transparent)]"
                   >
                     {lorebookExpanded ? '收起' : `选择世界书${activeLorebookIds.length > 0 ? ` (+${lorebooks.filter(lb => lb.enabled).length - activeLorebookIds.length})` : ` (${lorebooks.filter(lb => lb.enabled).length})`}`}
-                    <ChevronDown className={cn('w-3 h-3 ml-0.5 inline transition-transform', lorebookExpanded && 'rotate-180')} />
+                    <ChevronDown className={cn('w-3.5 h-3.5 ml-0.5 inline transition-transform', lorebookExpanded && 'rotate-180')} />
                   </button>
                 </div>
 
@@ -550,27 +581,30 @@ export function QuickSettingsPanel({
                   <div className="mt-2 space-y-1.5 animate-fade-in">
                     {lorebooks.length > 6 && (
                       <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-tavern-bg-soft border border-tavern-border-soft">
-                        <Search className="w-3 h-3 text-tavern-text-muted shrink-0" />
+                        <Search className="w-3.5 h-3.5 text-tavern-text-muted shrink-0" />
                         <input
-                          className="bg-transparent text-xs flex-1 outline-none placeholder:text-tavern-text-muted"
+                          className="bg-transparent text-[0.8125rem] flex-1 outline-none placeholder:text-tavern-text-muted"
                           placeholder="搜索..."
+                          aria-label="搜索世界书"
                           value={lorebookSearch}
                           onChange={e => setLorebookSearch(e.target.value)}
                         />
                         {lorebookSearch && (
                           <QuickIconButton compact label="清除世界书搜索" onClick={() => setLorebookSearch('')}>
-                            <X className="w-3 h-3" />
+                            <X className="w-3.5 h-3.5" />
                           </QuickIconButton>
                         )}
                       </div>
                     )}
-                    <div className="max-h-40 overflow-y-auto -mx-0.5 px-0.5 space-y-0.5">
+                    <div className="max-h-40 overflow-y-auto -mx-0.5 px-0.5 space-y-0.5" role="listbox" aria-multiselectable="true" aria-label="世界书列表">
                       {lorebooks.filter(lb => lb.enabled && (!lorebookSearch || lb.name.toLowerCase().includes(lorebookSearch.toLowerCase()))).map(lb => {
                         const checked = activeLorebookIds.includes(lb.id)
                         const isBound = boundLorebookIds.includes(lb.id)
                         return (
                           <button
                             key={lb.id}
+                            role="option"
+                            aria-selected={checked}
                             disabled={isGroup && isBound}
                             onClick={() => {
                               if (isGroup && isBound) return
@@ -581,27 +615,27 @@ export function QuickSettingsPanel({
                               }
                             }}
                             className={cn(
-                              'w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-left text-xs transition-colors',
-                              checked ? 'bg-tavern-accent-soft text-tavern-accent' : 'hover:bg-tavern-bg-hover text-tavern-text-soft'
+                              'w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-left text-[0.8125rem] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--color-accent)_45%,transparent)]',
+                              checked ? 'bg-tavern-accent-soft text-tavern-accent-hover dark:text-tavern-accent' : 'hover:bg-tavern-bg-hover text-tavern-text-soft'
                             )}
                           >
                             <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', checked ? 'bg-tavern-accent' : 'bg-tavern-border')} />
                             <span className="truncate flex-1">{lb.name}</span>
-                            {isBound && <Lock className="w-2.5 h-2.5 text-tavern-accent shrink-0" />}
-                            <span className="text-[11px] text-tavern-text-muted shrink-0 tabular-nums">{lb.entries.length}条</span>
+                            {isBound && <Lock className="w-3.5 h-3.5 text-tavern-accent shrink-0" />}
+                            <span className="text-[0.8125rem] text-tavern-text-muted shrink-0 tabular-nums">{lb.entries.length}条</span>
                           </button>
                         )
                       })}
                     </div>
                     {boundLorebookIds.length > 0 && (
-                      <p className="text-[11px] text-tavern-text-muted flex items-center gap-1 pt-0.5">
-                        <Lock className="w-2.5 h-2.5 shrink-0" />
+                      <p className="text-[0.8125rem] text-tavern-text-muted flex items-center gap-1 pt-0.5">
+                        <Lock className="w-3.5 h-3.5 shrink-0" />
                         标注锁图标的为{isGroup ? '成员绑定' : '角色绑定'}世界书，{isGroup ? '在群聊中始终生效' : '切换角色时自动激活'}
                       </p>
                     )}
                     {activeLorebookIds.length > 0 && (
                       <button
-                        className="text-xs text-tavern-text-muted hover:text-tavern-danger transition-colors"
+                        className="text-[0.8125rem] text-tavern-text-muted hover:text-tavern-danger transition-colors px-2 py-1.5 rounded-md hover:bg-tavern-danger/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--color-accent)_45%,transparent)]"
                         onClick={() => changeActiveLorebooks(boundLorebookIds)}
                       >
                         清除全部 ({activeLorebookIds.length})
@@ -614,7 +648,7 @@ export function QuickSettingsPanel({
                       const differs = boundSet.size !== activeSet.size || [...boundSet].some(id => !activeSet.has(id))
                       return differs ? (
                         <button
-                          className="text-xs text-tavern-accent hover:text-tavern-accent-hover transition-colors ml-2"
+                          className="text-[0.8125rem] text-tavern-accent hover:text-tavern-accent-hover transition-colors ml-2 px-2 py-1.5 rounded-md hover:bg-tavern-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--color-accent)_45%,transparent)]"
                           onClick={() => saveLorebookBinding(currentCharId, activeLorebookIds)}
                         >
                           保存为默认 ({activeLorebookIds.length})
@@ -640,7 +674,7 @@ export function QuickSettingsPanel({
             <div className="rounded-xl border border-tavern-border-soft bg-tavern-bg-soft p-2.5">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-xs font-medium text-tavern-text-soft">下一步方向</p>
+                  <p className="text-[0.8125rem] font-medium text-tavern-text-soft">下一步方向</p>
                 </div>
                 <ToggleSwitch
                   label="下一步方向"
@@ -654,15 +688,15 @@ export function QuickSettingsPanel({
           {group && onSaveGroup && (
             <Section icon={Users} title="接力设置">
               <div className="rounded-xl border border-tavern-border-soft bg-tavern-bg-soft p-2.5 space-y-3">
-                <p className="text-[10px] leading-relaxed text-tavern-text-muted">
+                <p className="text-[0.8125rem] leading-relaxed text-tavern-text-muted">
                   回复规则在输入区切换；这里仅配置“按顺序”模式的连续接力。
                 </p>
                 {group.chatMode === 'polling' ? (
                   <>
                   <div className="flex items-center justify-between border-t border-tavern-border-soft pt-2">
                     <span className="min-w-0">
-                      <span className="block text-xs text-tavern-text-soft">自动接力</span>
-                      <span className="block text-[10px] text-tavern-text-muted">角色回复后自动轮到下一位</span>
+                      <span className="block text-[0.8125rem] text-tavern-text-soft">自动接力</span>
+                      <span className="block text-[0.8125rem] text-tavern-text-muted">角色回复后自动轮到下一位</span>
                     </span>
                     <ToggleSwitch
                       label="群聊自动接力"
@@ -672,7 +706,7 @@ export function QuickSettingsPanel({
                   </div>
                   {group.autoMode && (
                     <div className="grid grid-cols-2 gap-2 border-t border-tavern-border-soft pt-2">
-                      <label className="space-y-1 text-[10px] text-tavern-text-muted">
+                      <label className="space-y-1 text-[0.8125rem] text-tavern-text-muted">
                         <span>每次接力上限</span>
                         <input
                           aria-label="每次接力最大轮数"
@@ -681,16 +715,16 @@ export function QuickSettingsPanel({
                           max={20}
                           value={group.maxRounds}
                           onChange={(event) => void onSaveGroup({ ...group, maxRounds: Math.max(1, Math.min(20, Number(event.target.value) || 1)) })}
-                          className="w-full rounded-lg border border-tavern-border-soft bg-tavern-bg-card px-2 py-1.5 text-xs text-tavern-text outline-none focus:border-tavern-accent"
+                          className="w-full rounded-lg border border-tavern-border-soft bg-tavern-bg-card px-2 py-1.5 text-[0.8125rem] text-tavern-text outline-none focus:border-tavern-accent"
                         />
                       </label>
-                      <label className="space-y-1 text-[10px] text-tavern-text-muted">
+                      <label className="space-y-1 text-[0.8125rem] text-tavern-text-muted">
                         <span>回复间隔</span>
                         <select
                           aria-label="连续接力回复间隔"
                           value={group.speakerInterval}
                           onChange={(event) => void onSaveGroup({ ...group, speakerInterval: Number(event.target.value) })}
-                          className="w-full rounded-lg border border-tavern-border-soft bg-tavern-bg-card px-2 py-1.5 text-xs text-tavern-text outline-none focus:border-tavern-accent"
+                          className="w-full rounded-lg border border-tavern-border-soft bg-tavern-bg-card px-2 py-1.5 text-[0.8125rem] text-tavern-text outline-none focus:border-tavern-accent"
                         >
                           <option value={500}>0.5 秒</option>
                           <option value={1000}>1 秒</option>
@@ -703,7 +737,7 @@ export function QuickSettingsPanel({
                   )}
                   </>
                 ) : (
-                  <p className="border-t border-tavern-border-soft pt-2 text-[10px] text-tavern-text-muted">
+                  <p className="border-t border-tavern-border-soft pt-2 text-[0.8125rem] text-tavern-text-muted">
                     当前回复规则不使用连续接力。
                   </p>
                 )}
@@ -738,7 +772,7 @@ export function QuickSettingsPanel({
                     aria-checked={selected}
                     onClick={() => updateSettings({ defaultResponseLength: value })}
                     className={cn(
-                      'rounded-lg px-1.5 py-2 text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--color-accent)_45%,transparent)]',
+                      'rounded-lg px-1.5 py-2 text-[0.8125rem] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--color-accent)_45%,transparent)]',
                       selected ? 'bg-tavern-bg-card text-tavern-accent shadow-sm' : 'text-tavern-text-muted hover:text-tavern-text',
                     )}
                   >
@@ -757,8 +791,8 @@ export function QuickSettingsPanel({
                   <div className="flex items-center gap-2 min-w-0">
                     <ArrowDownToLine className="w-4 h-4 shrink-0 text-tavern-text-muted" />
                     <div className="min-w-0">
-                      <p className="text-xs font-medium text-tavern-text-soft leading-tight">自动滚动</p>
-                      <p className="text-[11px] text-tavern-text-muted leading-tight mt-0.5">生成时跟随最新消息</p>
+                      <p className="text-[0.8125rem] font-medium text-tavern-text-soft leading-tight">自动滚动</p>
+                      <p className="text-[0.8125rem] text-tavern-text-muted leading-tight mt-0.5">生成时跟随最新消息</p>
                     </div>
                   </div>
                   <ToggleSwitch
@@ -786,16 +820,16 @@ export function QuickSettingsPanel({
 
               <div className="rounded-xl border border-tavern-border-soft bg-tavern-bg-soft p-2.5">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-tavern-text-soft">
+                  <span className="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-tavern-text-soft">
                     <Images className="w-3.5 h-3.5 text-tavern-text-muted" />
                     生图历史
                   </span>
                   {generatedImages.length > 0 && (
-                    <span className="text-[11px] tabular-nums text-tavern-text-muted">最近 {generatedImages.length} 张</span>
+                    <span className="text-[0.8125rem] tabular-nums text-tavern-text-muted">最近 {generatedImages.length} 张</span>
                   )}
                 </div>
                 {generatedImages.length === 0 ? (
-                  <p className="py-2 text-center text-xs text-tavern-text-muted">
+                  <p className="py-2 text-center text-[0.8125rem] text-tavern-text-muted">
                     暂无生图记录
                   </p>
                 ) : (
@@ -809,7 +843,7 @@ export function QuickSettingsPanel({
                         onClick={() => navigator.clipboard.writeText(image).catch(() => useChatStore.setState({ error: '复制图片数据失败：无法访问剪贴板' }))}
                         className="aspect-square rounded-lg overflow-hidden bg-tavern-bg-hover border border-transparent hover:border-tavern-accent hover:shadow-sm transition-all"
                       >
-                        <img src={image} className="w-full h-full object-cover" alt="" />
+                        <img src={image} className="w-full h-full object-cover" alt={`生图 ${index + 1}`} />
                       </button>
                     ))}
                   </div>
@@ -847,7 +881,7 @@ export function QuickSettingsPanel({
               {/* 角色卡场景设定发送模式（全局） */}
               <div className="flex items-center justify-between gap-2 py-0.5">
                 <span
-                  className="text-xs text-tavern-text-soft select-none"
+                  className="text-[0.8125rem] text-tavern-text-soft select-none"
                   title="默认仅首轮发送，避免后续剧情被反复拉回初始场景"
                 >
                   场景设定发送
@@ -856,7 +890,7 @@ export function QuickSettingsPanel({
                   aria-label="场景设定发送"
                   value={settings.scenarioInjectionMode ?? 'first_turn'}
                   onChange={(e) => updateSettings({ scenarioInjectionMode: e.target.value as 'always' | 'first_turn' | 'off' })}
-                  className="input text-xs py-1 px-2 w-24"
+                  className="input text-[0.8125rem] py-1 px-2 w-24"
                 >
                   <option value="first_turn">仅首轮</option>
                   <option value="always">每轮</option>
@@ -880,15 +914,16 @@ export function QuickSettingsPanel({
               {/* 对话示例发送模式 */}
               <div className="flex items-center justify-between gap-2 py-0.5">
                 <span
-                  className="text-xs text-tavern-text-soft select-none"
+                  className="text-[0.8125rem] text-tavern-text-soft select-none"
                   title="仅首轮/关闭可节省每轮固定开销"
                 >
                   对话示例发送
                 </span>
                 <select
+                  aria-label="对话示例发送"
                   value={settings.exampleDialogMode ?? 'always'}
                   onChange={(e) => updateSettings({ exampleDialogMode: e.target.value as 'always' | 'first_turn' | 'off' })}
-                  className="input text-xs py-1 px-2 w-24"
+                  className="input text-[0.8125rem] py-1 px-2 w-24"
                 >
                   <option value="always">每轮</option>
                   <option value="first_turn">仅首轮</option>
@@ -930,6 +965,7 @@ function QuickIconButton({
   compact = false,
   danger = false,
   className,
+  ariaExpanded,
 }: {
   label: string
   onClick: React.MouseEventHandler<HTMLButtonElement>
@@ -938,11 +974,13 @@ function QuickIconButton({
   compact?: boolean
   danger?: boolean
   className?: string
+  ariaExpanded?: boolean
 }) {
   return (
     <button
       type="button"
       aria-label={label}
+      aria-expanded={ariaExpanded}
       title={label}
       onClick={onClick}
       disabled={disabled}
@@ -950,7 +988,7 @@ function QuickIconButton({
         'inline-flex shrink-0 items-center justify-center border border-transparent text-tavern-text-muted transition-colors',
         'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[color-mix(in_srgb,var(--color-accent)_60%,transparent)]',
         'disabled:cursor-not-allowed disabled:opacity-40',
-        compact ? 'h-6 w-6 rounded-md' : 'h-8 w-8 rounded-lg',
+        compact ? 'h-7 w-7 rounded-md' : 'h-8 w-8 rounded-lg',
         danger
           ? 'hover:border-[color-mix(in_srgb,var(--tavern-danger)_30%,transparent)] hover:bg-[color-mix(in_srgb,var(--tavern-danger)_12%,transparent)] hover:text-tavern-danger'
           : 'hover:border-tavern-border-soft hover:bg-tavern-bg-hover hover:text-tavern-accent',
@@ -975,7 +1013,7 @@ function ActionButton({ icon: Icon, label, onClick, danger = false, className }:
       aria-label={label}
       onClick={onClick}
       className={cn(
-        'flex items-center gap-2 min-w-0 px-3 py-2.5 rounded-xl border text-left text-[13px] transition-colors',
+        'flex items-center gap-2 min-w-0 px-3 py-2.5 rounded-xl border text-left text-[0.8125rem] transition-colors',
         danger
           ? 'border-[color-mix(in_srgb,var(--tavern-danger)_24%,transparent)] bg-[color-mix(in_srgb,var(--tavern-danger)_7%,transparent)] text-tavern-danger hover:bg-[color-mix(in_srgb,var(--tavern-danger)_13%,transparent)]'
           : 'border-tavern-border-soft bg-tavern-bg-soft text-tavern-text-soft hover:border-[color-mix(in_srgb,var(--color-accent)_40%,transparent)] hover:text-tavern-accent',
@@ -997,13 +1035,13 @@ function ToggleSwitch({ label, checked, onChange }: { label: string; checked: bo
       aria-checked={checked}
       onClick={() => onChange(!checked)}
       className={cn(
-        'relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors',
-        'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-tavern-accent',
+        'relative inline-flex h-7 w-12 shrink-0 rounded-full border-2 border-transparent transition-colors',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tavern-accent',
         checked ? 'bg-tavern-accent' : 'bg-tavern-bg-hover',
       )}
     >
       <span className={cn(
-        'pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow transition-transform',
+        'pointer-events-none inline-block h-6 w-6 rounded-full bg-white shadow transition-transform',
         checked ? 'translate-x-5' : 'translate-x-0',
       )} />
     </button>
@@ -1019,10 +1057,10 @@ function Section({ icon: Icon, title, hint, children }: {
   return (
     <section>
       <div className="mb-2.5 flex items-center gap-2">
-        <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-tavern-accent-soft text-tavern-accent">
+        <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-tavern-accent-soft text-tavern-accent-hover dark:text-tavern-accent">
           <Icon className="w-3.5 h-3.5" />
         </span>
-        <span className="text-[13px] font-semibold tracking-wide text-tavern-text">{title}</span>
+        <span className="text-[0.8125rem] font-semibold tracking-wide text-tavern-text">{title}</span>
         {hint != null && (
           <span className="ml-auto">
             <HintIcon align="right" hint={hint} />
@@ -1037,8 +1075,8 @@ function Section({ icon: Icon, title, hint, children }: {
 function ParamChip({ label, value }: { label: string; value: number | string | undefined }) {
   return (
     <div className="px-2.5 py-1.5 rounded-lg bg-tavern-bg-soft border border-tavern-border-soft text-center">
-      <div className="text-[11px] tracking-wide text-tavern-text-muted">{label}</div>
-      <div className="mt-0.5 font-mono font-medium text-sm">{value ?? '-'}</div>
+      <div className="text-[0.8125rem] tracking-wide text-tavern-text-muted">{label}</div>
+      <div className="mt-0.5 font-mono font-medium text-[0.875rem]">{value ?? '-'}</div>
     </div>
   )
 }
@@ -1065,9 +1103,16 @@ function HintIcon({
         setOpen(false)
       }
     }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
     // 捕获阶段监听，确保先于面板其他点击处理
     document.addEventListener('click', handler)
-    return () => document.removeEventListener('click', handler)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('click', handler)
+      window.removeEventListener('keydown', onKey)
+    }
   }, [open])
 
   return (
@@ -1075,13 +1120,14 @@ function HintIcon({
       <QuickIconButton
         compact
         label="查看说明"
+        ariaExpanded={open}
         onClick={(e) => { e.stopPropagation(); setOpen((v) => !v) }}
       >
         <Info className="w-3.5 h-3.5" />
       </QuickIconButton>
       {open && (
-        <div className={cn(
-          'absolute w-60 p-3 rounded-lg bg-tavern-bg-card border border-tavern-border shadow-xl z-50 text-xs leading-relaxed text-tavern-text-muted',
+        <div role="dialog" aria-label="说明" className={cn(
+          'absolute w-60 p-3 rounded-lg bg-tavern-bg-card border border-tavern-border shadow-xl z-50 text-[0.8125rem] leading-relaxed text-tavern-text-muted',
           placement === 'top' ? 'bottom-full mb-1' : 'top-full mt-1',
           align === 'right' ? 'right-0' : 'left-0',
         )}>
@@ -1095,23 +1141,12 @@ function HintIcon({
 function ToggleRow({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: React.ReactNode }) {
   return (
     <label className="flex items-center justify-between gap-2 cursor-pointer py-1">
-      <span className="text-[13px] text-tavern-text-soft select-none">{children}</span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className={cn(
-          'relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors',
-          'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-tavern-accent',
-          checked ? 'bg-tavern-accent' : 'bg-tavern-bg-hover'
-        )}
-      >
-        <span className={cn(
-          'pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow transition-transform',
-          checked ? 'translate-x-5' : 'translate-x-0'
-        )} />
-      </button>
+      <span className="text-[0.8125rem] text-tavern-text-soft select-none">{children}</span>
+      <ToggleSwitch
+        label={typeof children === 'string' ? children : '切换'}
+        checked={checked}
+        onChange={onChange}
+      />
     </label>
   )
 }

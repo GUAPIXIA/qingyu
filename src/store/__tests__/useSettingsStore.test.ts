@@ -47,7 +47,8 @@ describe('useSettingsStore', () => {
     })
     it('has default settings', () => {
       const { settings } = useSettingsStore.getState()
-      expect(settings.theme).toBe('dark')
+      // 修复 M11：默认主题改为跟随系统（原 'dark'）
+      expect(settings.theme).toBe('system')
       expect(settings.themeColor).toBe('amber')
       expect(settings.fontSize).toBe('comfortable')
       expect(settings.fontFamily).toBe('system')

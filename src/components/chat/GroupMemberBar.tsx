@@ -36,7 +36,7 @@ export function GroupMemberBar({ memberIds, currentStreamingCharId, isStreaming,
       className="border-t border-tavern-border-soft bg-tavern-bg-soft px-3 py-2 flex items-center gap-2 overflow-x-auto"
     >
       {/* ---- 生成中 + 当前说话者 + 接力进度 x/N ---- */}
-      <span className="flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-tavern-text-soft">
+      <span className="flex shrink-0 items-center gap-1.5 text-[0.8125rem] font-medium text-tavern-text-soft">
         <span className="relative flex h-2 w-2" aria-hidden>
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-tavern-accent opacity-60" />
           <span className="relative inline-flex h-2 w-2 rounded-full bg-tavern-accent" />
@@ -45,7 +45,7 @@ export function GroupMemberBar({ memberIds, currentStreamingCharId, isStreaming,
       </span>
       <span
         data-testid="group-member-bar-speaker"
-        className="shrink-0 text-[11px] text-tavern-text-muted"
+        className="shrink-0 text-[0.8125rem] text-tavern-text-muted"
       >
         {currentStreamingCharId
           ? `当前说话者 ${getDisplayName(speaker) || '未知'}`
@@ -54,7 +54,7 @@ export function GroupMemberBar({ memberIds, currentStreamingCharId, isStreaming,
       <span
         data-testid="group-member-bar-progress"
         aria-label="成员接力进度"
-        className="shrink-0 rounded-full bg-tavern-accent-soft px-2 py-0.5 text-[10px] font-medium text-tavern-accent"
+        className="shrink-0 rounded-full bg-tavern-accent-soft px-2 py-0.5 text-[0.8125rem] font-medium text-tavern-accent-hover dark:text-tavern-accent"
       >
         {speakerOrder}/{memberIds.length}
       </span>
@@ -75,14 +75,14 @@ export function GroupMemberBar({ memberIds, currentStreamingCharId, isStreaming,
               data-current={isCurrent ? 'true' : 'false'}
               title={`第 ${index + 1} 位发言 · ${label}`}
               className={cn(
-                'flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[11px] transition-colors',
+                'flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[0.8125rem] transition-colors',
                 isCurrent
-                  ? 'bg-tavern-accent-soft font-medium text-tavern-accent ring-2 ring-tavern-accent/40 shadow-sm'
-                  : 'bg-tavern-bg-hover text-tavern-text-muted',
+                  ? 'bg-tavern-accent-soft font-medium text-tavern-accent-hover dark:text-tavern-accent ring-2 ring-tavern-accent/40 shadow-sm'
+                  : 'bg-tavern-bg-soft text-tavern-text-muted',
               )}
               style={isCurrent && themeColor ? {
                 backgroundColor: `${themeColor}20`,
-                color: themeColor,
+                color: `color-mix(in srgb, ${themeColor} 55%, var(--tavern-text))`,
                 boxShadow: `0 0 0 2px ${themeColor}66`,
               } : undefined}
             >
@@ -90,10 +90,10 @@ export function GroupMemberBar({ memberIds, currentStreamingCharId, isStreaming,
               <span
                 aria-hidden
                 className={cn(
-                  'grid h-4 w-4 place-items-center rounded-full text-[9px] font-bold',
-                  isCurrent ? 'bg-tavern-accent text-white' : 'bg-tavern-bg text-tavern-text-muted',
+                  'grid h-4 w-4 place-items-center rounded-full text-[0.8125rem] font-bold',
+                  isCurrent ? 'bg-tavern-accent text-tavern-bg' : 'bg-tavern-bg text-tavern-text-muted',
                 )}
-                style={isCurrent && themeColor ? { backgroundColor: themeColor, color: '#fff' } : undefined}
+                style={isCurrent && themeColor ? { backgroundColor: themeColor, color: 'var(--tavern-bg)' } : undefined}
               >
                 {index + 1}
               </span>
@@ -110,7 +110,7 @@ export function GroupMemberBar({ memberIds, currentStreamingCharId, isStreaming,
         onClick={onStopRemaining}
         title="停止后续成员接力，保留已生成内容"
         aria-label="停剩余"
-        className="flex shrink-0 items-center gap-1 rounded-lg border border-tavern-danger/30 bg-tavern-danger/10 px-2 py-1 text-[11px] font-medium text-tavern-danger transition-colors hover:bg-tavern-danger/20"
+        className="flex shrink-0 items-center gap-1 rounded-lg border border-tavern-danger/30 bg-tavern-danger/10 px-2 py-1 text-[0.8125rem] font-medium text-tavern-danger transition-colors hover:bg-tavern-danger/20"
       >
         <Square className="h-3 w-3" aria-hidden />
         停剩余

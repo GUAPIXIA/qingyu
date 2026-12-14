@@ -29,7 +29,7 @@ export function GlobalNarrativeRulesSection({ settings, updateSettings }: Props)
             </p>
           </div>
           <span className={cn(
-            'rounded-full border px-2 py-1 text-[10px] font-medium',
+            'rounded-full border px-2 py-1 text-[0.625rem] font-medium',
             isDefault
               ? 'border-tavern-border-soft bg-tavern-bg-soft text-tavern-text-muted'
               : 'border-tavern-accent/25 bg-tavern-accent-soft text-tavern-accent',
@@ -50,7 +50,7 @@ export function GlobalNarrativeRulesSection({ settings, updateSettings }: Props)
             placeholder="输入全局叙事规则；留空时使用内置规则"
           />
           <div className="flex items-center justify-between border-t border-tavern-border-soft px-3 py-2">
-            <span className="text-[10px] text-tavern-text-muted">{value.length} / {MAX_RULE_LENGTH}</span>
+            <span className="text-[0.625rem] text-tavern-text-muted">{value.length} / {MAX_RULE_LENGTH}</span>
             <button
               type="button"
               disabled={isDefault}
@@ -63,7 +63,7 @@ export function GlobalNarrativeRulesSection({ settings, updateSettings }: Props)
           </div>
         </div>
 
-        <p className="text-[10px] leading-relaxed text-tavern-text-muted">
+        <p className="text-[0.625rem] leading-relaxed text-tavern-text-muted">
           修改会自动保存，并从下一次全局叙事回复开始生效；已有消息不会被改写。
         </p>
       </div>

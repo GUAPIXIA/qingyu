@@ -21,13 +21,15 @@ export interface ToastInput {
   requestId?: string
 }
 
-export const TOAST_Z_INDEX = 40
+/** 修复 M4：高于 Modal(50)，弹窗开着时 toast 不再被遮罩压暗；低于图片预览(100) */
+export const TOAST_Z_INDEX = 60
 
 const DEFAULT_DURATION: Record<ToastVariant, number> = {
   info: 4000,
   success: 4000,
   warning: 6000,
-  error: 8000,
+  // 修复 M4：错误常驻直到手动关闭（0 = 不自动消失），避免读屏/慢阅读用户错过唯一一次错误告知
+  error: 0,
 }
 
 const MAX_TOASTS = 5

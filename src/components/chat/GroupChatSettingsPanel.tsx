@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { X, ArrowUp, ArrowDown, AtSign, Repeat, Zap, ZapOff, BookOpen, FileText, Download, Palette, Globe2, Sparkles, Play } from 'lucide-react'
 import { cn } from '../../lib/utils'
+import { useOverlayRegistration } from '../../lib/overlayRegistry'
 import { getDisplayName } from '../../../shared/chat-core/variables'
 import { charAssetUrl } from '../../utils/asset'
 import { useGroupChatStore } from '../../store/useGroupChatStore'
@@ -52,6 +53,8 @@ export function GroupChatSettingsPanel({
   onOpenInit,
   onOpenSystemOpening,
 }: GroupChatSettingsPanelProps) {
+  // 修复 M13：本面板由父级条件渲染（挂载即打开），显式登记弹层
+  useOverlayRegistration(true)
   const availableChars = characters.filter(c => !group.memberIds.includes(c.id))
   // UEX-P1-11：生成中禁用模式切换与成员增删/排序（store saveGroup 另有兜底守卫）
   const isStreaming = useGroupChatStore((state) => state.isStreaming)
@@ -128,13 +131,13 @@ export function GroupChatSettingsPanel({
                     {(char.avatar || charAssetUrl(char.id, 'avatar', char.updatedAt)) ? (
                       <img src={char.avatar || charAssetUrl(char.id, 'avatar', char.updatedAt)} className="w-6 h-6 rounded-full object-cover" alt="" />
                     ) : (
-                      <div className="w-6 h-6 rounded-full bg-tavern-bg-hover flex items-center justify-center text-[10px] font-bold">
+                      <div className="w-6 h-6 rounded-full bg-tavern-bg-hover flex items-center justify-center text-[0.625rem] font-bold">
                         {char.translatedContent?.name?.[0] ?? char.name[0]}
                       </div>
                     )}
                     <span className="flex-1 text-sm truncate">{getDisplayName(char)}</span>
                     {idx === group.currentSpeakerIndex && (
-                      <span className="text-[10px] text-tavern-accent">当前</span>
+                      <span className="text-[0.625rem] text-tavern-accent">当前</span>
                     )}
                     <button onClick={() => onMoveMember(idx, -1)} disabled={idx === 0 || isStreaming} title={isStreaming ? STREAMING_GUARD_TITLE : undefined} className="p-0.5 text-tavern-text-muted hover:text-tavern-text disabled:opacity-30">
                       <ArrowUp className="w-3 h-3" />
@@ -273,7 +276,7 @@ export function GroupChatSettingsPanel({
                 <option key={option.value} value={option.value}>{option.label}</option>
               ))}
             </select>
-            <p className="mt-1 text-[10px] leading-relaxed text-tavern-text-muted">
+            <p className="mt-1 text-[0.625rem] leading-relaxed text-tavern-text-muted">
               仅用于之后创建的会话；当前会话请在聊天顶栏切换。发言调度仍由“对话模式”决定。
             </p>
           </div>
@@ -302,7 +305,7 @@ export function GroupChatSettingsPanel({
                   {/* D2 已拍板：「连续 N 轮」按每次接力（burst）计算，改称「每次接力上限」 */}
                   每次接力上限 <span className="text-xs text-tavern-text-muted ml-1">{group.maxRounds}</span>
                 </label>
-                <p className="mt-1 text-[10px] leading-relaxed text-tavern-text-muted">
+                <p className="mt-1 text-[0.625rem] leading-relaxed text-tavern-text-muted">
                   每条用户消息触发的接力段内最多自动接力 {group.maxRounds} 轮；新消息开启新段、轮数重新计数。
                 </p>
                 <input
@@ -357,7 +360,7 @@ export function GroupChatSettingsPanel({
                 <Sparkles className="w-3.5 h-3.5" />群聊前置设定
               </span>
             </label>
-            <p className="mt-1 text-[10px] leading-relaxed text-tavern-text-muted">
+            <p className="mt-1 text-[0.625rem] leading-relaxed text-tavern-text-muted">
               全体成员共享的场景环境（时间/地点/世界与规则），每轮注入上下文；失焦保存，留空视为未设定。
             </p>
             <textarea
@@ -372,7 +375,7 @@ export function GroupChatSettingsPanel({
               className="mt-1 w-full bg-tavern-bg border border-tavern-border-soft rounded-lg px-2.5 py-1.5 text-xs text-tavern-text outline-none focus:border-tavern-accent resize-none placeholder:text-tavern-text-muted/50 disabled:opacity-50"
             />
             {preambleMembersStale && (
-              <p role="status" className="mt-1 text-[10px] leading-relaxed text-tavern-warning">
+              <p role="status" className="mt-1 text-[0.625rem] leading-relaxed text-tavern-warning">
                 成员已变化，建议重新生成
               </p>
             )}
@@ -427,7 +430,7 @@ export function GroupChatSettingsPanel({
             <div className="space-y-2 mt-1">
               {/* 不透明度 */}
               <div className="flex items-center gap-2">
-                <span className="text-[10px] text-tavern-text-muted w-10">不透明度</span>
+                <span className="text-[0.625rem] text-tavern-text-muted w-10">不透明度</span>
                 <input
                   type="range"
                   min="0"
@@ -445,14 +448,14 @@ export function GroupChatSettingsPanel({
                   })}
                   className="flex-1 accent-tavern-accent"
                 />
-                <span className="text-[10px] text-tavern-text-muted w-8 text-right">
+                <span className="text-[0.625rem] text-tavern-text-muted w-8 text-right">
                   {Math.round(localOpacity * 100)}%
                 </span>
               </div>
 
               {/* 模糊度 */}
               <div className="flex items-center gap-2">
-                <span className="text-[10px] text-tavern-text-muted w-10">模糊</span>
+                <span className="text-[0.625rem] text-tavern-text-muted w-10">模糊</span>
                 <input
                   type="range"
                   min="0"
@@ -470,7 +473,7 @@ export function GroupChatSettingsPanel({
                   })}
                   className="flex-1 accent-tavern-accent"
                 />
-                <span className="text-[10px] text-tavern-text-muted w-8 text-right">{localBlur}px</span>
+                <span className="text-[0.625rem] text-tavern-text-muted w-8 text-right">{localBlur}px</span>
               </div>
 
               {/* 预设渐变 */}
@@ -496,7 +499,7 @@ export function GroupChatSettingsPanel({
                       },
                     })}
                     className={cn(
-                      'px-2 py-1 text-[10px] rounded border transition-colors',
+                      'px-2 py-1 text-[0.625rem] rounded border transition-colors',
                       (group.chatBackgroundParams?.gradient ?? '') === (g.value ?? '')
                         ? 'border-tavern-accent bg-tavern-accent-soft text-tavern-accent'
                         : 'border-tavern-border-soft text-tavern-text-muted hover:border-tavern-border'
@@ -563,7 +566,7 @@ export function GroupChatSettingsPanel({
                 onTouchEnd={() => onSave({ ...group, bubbleOpacity: localInputOpacity })}
                 className="flex-1 accent-tavern-accent"
               />
-              <span className="text-[10px] text-tavern-text-muted w-8 text-right">
+              <span className="text-[0.625rem] text-tavern-text-muted w-8 text-right">
                 {Math.round(localInputOpacity * 100)}%
               </span>
             </div>
@@ -589,7 +592,7 @@ export function GroupChatSettingsPanel({
               {group.themeColor && (
                 <button
                   onClick={() => onSave({ ...group, themeColor: undefined })}
-                  className="text-[10px] text-tavern-text-muted hover:text-tavern-text"
+                  className="text-[0.625rem] text-tavern-text-muted hover:text-tavern-text"
                 >
                   重置
                 </button>

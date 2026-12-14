@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useState, type KeyboardEvent } from 'react'
 import { RefreshCw } from 'lucide-react'
 
-/** Markdown 内嵌图片组件：加载失败时显示重试按钮 */
-export function MarkdownImage({ src, alt }: { src?: string; alt?: string }) {
+/** Markdown 内嵌图片组件：加载失败时显示重试按钮。
+ *  activatable：外层提供点击放大时，让图片可键盘聚焦并用 Enter/Space 触发（修复 C3）。 */
+export function MarkdownImage({ src, alt, activatable = false }: { src?: string; alt?: string; activatable?: boolean }) {
   const [error, setError] = useState(false)
   if (!src) return null
   if (error) {
@@ -22,7 +23,18 @@ export function MarkdownImage({ src, alt }: { src?: string; alt?: string }) {
       src={src}
       alt={alt}
       onError={() => setError(true)}
-      className="max-w-full rounded cursor-pointer hover:opacity-80 transition-opacity"
+      className="max-w-full rounded cursor-pointer hover:opacity-80 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tavern-accent"
+      {...(activatable ? {
+        tabIndex: 0,
+        role: 'button',
+        'aria-label': alt ? `${alt}，按回车放大查看` : '图片，按回车放大查看',
+        onKeyDown: (e: KeyboardEvent<HTMLImageElement>) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            e.currentTarget.click()
+          }
+        },
+      } : {})}
     />
   )
 }

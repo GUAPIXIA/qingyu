@@ -12,11 +12,12 @@ export function PersonaInjectionSection({ settings, updateSettings }: Props) {
   return (
     <SectionCard title="用户人设注入" icon={<UserRound className="w-4 h-4" />} storageKey="persona-injection">
       <div className="mt-3 space-y-4">
-        <div className="flex items-center justify-between gap-4 py-1">
-          <div>
-            <p className="text-sm">注入用户人设</p>
-            <p className="text-xs text-tavern-text-muted">将用户名、描述和性格注入模型上下文；关闭后仅保留 {'{{user}}'} 变量替换</p>
-          </div>
+        {/* 修复 L3：整行 label 可点击切换 */}
+        <label className="flex items-center justify-between gap-4 py-1 cursor-pointer">
+          <span>
+            <span className="block text-sm">注入用户人设</span>
+            <span className="block text-xs text-tavern-text-muted">将用户名、描述和性格注入模型上下文；关闭后仅保留 {'{{user}}'} 变量替换</span>
+          </span>
           <Toggle
             label="注入用户人设"
             checked={settings.personaInjection?.enabled ?? true}
@@ -27,7 +28,7 @@ export function PersonaInjectionSection({ settings, updateSettings }: Props) {
               },
             })}
           />
-        </div>
+        </label>
 
         {(settings.personaInjection?.enabled ?? true) && (
           <>

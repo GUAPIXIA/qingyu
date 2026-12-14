@@ -13,6 +13,14 @@ export interface WindowControlState {
   fullScreen: boolean
 }
 
+/** 原生应用菜单下发的命令（修复 H1）：与渲染层快捷键走同一套动作 */
+export type MenuCommand =
+  | { type: 'new-chat' }
+  | { type: 'export-chat' }
+  | { type: 'copy-last-ai' }
+  | { type: 'open-palette' }
+  | { type: 'navigate'; path: string }
+
 export interface WindowControlsAPI {
   /** 运行平台（来自 preload 的 process.platform） */
   platform: string
@@ -22,6 +30,10 @@ export interface WindowControlsAPI {
   isMaximized: () => Promise<boolean>
   /** 订阅最大化/全屏状态变化；返回取消订阅函数 */
   onStateChanged: (listener: (state: WindowControlState) => void) => () => void
+  /** 修复 M11：上报解析后的明暗主题，主进程持久化供下次启动选择窗口背景色 */
+  setTheme?: (theme: 'light' | 'dark') => Promise<void>
+  /** 修复 H1：订阅原生菜单命令；返回取消订阅函数 */
+  onMenuCommand?: (listener: (command: MenuCommand) => void) => () => void
 }
 
 declare global {

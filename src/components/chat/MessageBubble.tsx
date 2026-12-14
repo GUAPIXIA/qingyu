@@ -1,13 +1,14 @@
 import { matchesFeatureSource } from '../../../shared/featureSource'
 import React, { useState, useRef, useEffect, useMemo } from 'react'
 import { charAssetUrl } from '../../utils/asset'
-import { Check, X, User, Bot, ChevronLeft, ChevronRight, Image as ImageIcon, ChevronsDown, RefreshCw, Reply, Loader2, Languages, Globe2, FileText, Trash2, Sparkles, GitBranch } from 'lucide-react'
+import { Check, X, User, Bot, ChevronLeft, ChevronRight, Image as ImageIcon, ChevronsDown, RefreshCw, Reply, Loader2, Languages, Globe2, FileText, Trash2, Sparkles, GitBranch, AlertTriangle, Info } from 'lucide-react'
 import type { Message, Character, RegexRule } from '../../../shared/types'
 import type { LinkedMessageBranch } from '../../../shared/chat-core/branchTree'
 import { useChatStore } from '../../store/useChatStore'
 import { useSettingsStore } from '../../store/useSettingsStore'
 import { usePersonaStore } from '../../store/usePersonaStore'
 import { cn } from '../../lib/utils'
+import { useOverlayRegistration } from '../../lib/overlayRegistry'
 import { ErrorBoundary } from '../common/ErrorBoundary'
 import { formatTime } from '../../utils/format'
 import { countChars, formatCharCount } from '../../utils/charCounter'
@@ -15,6 +16,7 @@ import { extractThought, stripThought } from '../../../shared/chat-core/messageP
 import { getDisplayName } from '../../../shared/chat-core/variables'
 import { resolveMessageSpeakerKind } from '../../../shared/messageIdentity'
 import { RoleplayContentRenderer } from './RoleplayContentRenderer'
+import { ThoughtBlock, MessageEmptyFallback } from './ThoughtBlock'
 import type { StructuredStatusCard } from '../../../shared/chat-core/statusWidget'
 
 interface MessageBubbleProps {
@@ -84,6 +86,10 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
   const [imageContextMenu, setImageContextMenu] = useState<{ x: number; y: number; imageIndex: number } | null>(null)
   const [showImagePrompt, setShowImagePrompt] = useState(false)
   const [showBranchMenu, setShowBranchMenu] = useState(false)
+  // 修复 M13：显式登记弹层（图片预览 / 图片右键菜单 / 分支菜单）
+  useOverlayRegistration(zoomImage !== null)
+  useOverlayRegistration(imageContextMenu !== null)
+  useOverlayRegistration(showBranchMenu)
   const [regeneratingImageIndex, setRegeneratingImageIndex] = useState<number | null>(null)
   const [continuing, setContinuing] = useState(false)
   /** OpenAI/Edge TTS 音频播放器（渲染进程播放 mp3） */
@@ -116,7 +122,6 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
     const sid = message.sessionId || s.currentSessionId
     return resolveDialogueDirectionsEnabled(s.sessions.find((session) => session.id === sid))
   })
-  const [thoughtExpanded, setThoughtExpanded] = useState(autoExpandThought)
   const [directionError, setDirectionError] = useState<string | null>(null)
   const [generatingDirections, setGeneratingDirections] = useState(false)
   const getPersona = usePersonaStore((s) => s.getPersona)
@@ -126,9 +131,10 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
   const isTranslating = transState?.status === 'translating'
 
   // P-3 修复：用 useMemo 缓存 thought 解析，避免每次渲染都执行正则循环
+  // 只有 thought 没有正文时（isFallback）正文置空，避免未展开/流式思考内容泄漏到正文区
   const { thought, originalDisplay } = useMemo(() => {
-    const { thought: t, content } = extractThought(message.content || '')
-    return { thought: t, originalDisplay: content }
+    const { thought: t, content, isFallback } = extractThought(message.content || '')
+    return { thought: t, originalDisplay: isFallback ? '' : content }
   }, [message.content])
 
   const isUser = message.role === 'user'
@@ -162,11 +168,28 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
     }
   }, [editing])
 
+  // 修复 C3：图片上下文菜单键盘语义 —— 打开聚焦首个可用项，↑↓/Home/End 循环，Esc 关闭并归还焦点
+  const imageMenuRef = useRef<HTMLDivElement>(null)
+  const imageMenuReturnFocusRef = useRef<HTMLElement | null>(null)
   useEffect(() => {
     if (!imageContextMenu) return
+    imageMenuReturnFocusRef.current = (document.activeElement as HTMLElement) ?? null
+    const first = imageMenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')
+    first?.focus()
     const closeMenu = () => setImageContextMenu(null)
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeMenu()
+      if (event.key === 'Escape') { closeMenu(); return }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+        const items = Array.from(imageMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [])
+        if (items.length === 0) return
+        event.preventDefault()
+        const idx = items.indexOf(document.activeElement as HTMLElement)
+        let next = 0
+        if (event.key === 'ArrowDown') next = idx < 0 ? 0 : (idx + 1) % items.length
+        else if (event.key === 'ArrowUp') next = idx < 0 ? items.length - 1 : (idx - 1 + items.length) % items.length
+        else if (event.key === 'End') next = items.length - 1
+        items[next]?.focus()
+      }
     }
     window.addEventListener('resize', closeMenu)
     window.addEventListener('scroll', closeMenu, true)
@@ -175,8 +198,22 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
       window.removeEventListener('resize', closeMenu)
       window.removeEventListener('scroll', closeMenu, true)
       window.removeEventListener('keydown', handleKeyDown)
+      imageMenuReturnFocusRef.current?.focus()
+      imageMenuReturnFocusRef.current = null
     }
   }, [imageContextMenu])
+
+  // 图片预览：Esc 关闭（键盘可达）；打开时记住焦点，关闭后归还（修复 C3）
+  useEffect(() => {
+    if (!zoomImage) return
+    const prevFocus = (document.activeElement as HTMLElement) ?? null
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setZoomImage(null) }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      prevFocus?.focus()
+    }
+  }, [zoomImage])
 
   const handleSaveEdit = async () => {
     if (!character) return
@@ -191,17 +228,21 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
     }
   }
 
-  const handleGeneratedImageContextMenu = (event: React.MouseEvent, imageIndex: number) => {
-    event.preventDefault()
-    event.stopPropagation()
+  const openGeneratedImageContextMenu = (clientX: number, clientY: number, imageIndex: number) => {
     const menuWidth = 208
     const menuHeight = 136
     const edgeGap = 8
     setImageContextMenu({
-      x: Math.max(edgeGap, Math.min(event.clientX, window.innerWidth - menuWidth - edgeGap)),
-      y: Math.max(edgeGap, Math.min(event.clientY, window.innerHeight - menuHeight - edgeGap)),
+      x: Math.max(edgeGap, Math.min(clientX, window.innerWidth - menuWidth - edgeGap)),
+      y: Math.max(edgeGap, Math.min(clientY, window.innerHeight - menuHeight - edgeGap)),
       imageIndex,
     })
+  }
+
+  const handleGeneratedImageContextMenu = (event: React.MouseEvent, imageIndex: number) => {
+    event.preventDefault()
+    event.stopPropagation()
+    openGeneratedImageContextMenu(event.clientX, event.clientY, imageIndex)
   }
 
   const handleDeleteGeneratedImage = async (imageIndex: number) => {
@@ -292,16 +333,30 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
                     <span>加载失败</span>
                   </button>
                 ) : (
-                  <div key={i} className="relative overflow-hidden rounded-lg">
+                  /* 修复 C3：图片包进 button —— Enter/Space 放大，Shift+F10/ContextMenu 键打开操作菜单 */
+                  <button
+                    key={i}
+                    type="button"
+                    aria-label={`放大查看生成图片 ${i + 1}，Shift+F10 打开操作菜单`}
+                    className="relative overflow-hidden rounded-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tavern-accent"
+                    onClick={() => regeneratingImageIndex === null && setZoomImage(img)}
+                    onContextMenu={(event) => handleGeneratedImageContextMenu(event, i)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+                        event.preventDefault()
+                        event.stopPropagation()
+                        const rect = event.currentTarget.getBoundingClientRect()
+                        openGeneratedImageContextMenu(rect.left, rect.bottom, i)
+                      }
+                    }}
+                  >
                     <img
                       src={img}
-                      alt={`生成图片 ${i + 1}`}
+                      alt=""
                       className={cn(
-                        'max-w-48 max-h-48 rounded-lg object-cover cursor-pointer hover:opacity-80 transition-opacity',
+                        'max-w-48 max-h-48 rounded-lg object-cover hover:opacity-80 transition-opacity',
                         regeneratingImageIndex === i && 'opacity-50',
                       )}
-                      onClick={() => regeneratingImageIndex === null && setZoomImage(img)}
-                      onContextMenu={(event) => handleGeneratedImageContextMenu(event, i)}
                       onError={() => setImgErrors((prev) => new Set(prev).add(i))}
                     />
                     {regeneratingImageIndex === i && (
@@ -313,7 +368,7 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
                         <Loader2 className="h-6 w-6 animate-spin text-white drop-shadow" />
                       </div>
                     )}
-                  </div>
+                  </button>
                 )
               ))}
             </div>
@@ -321,18 +376,19 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
         </div>
         {/* 图片查看器 */}
         {zoomImage && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm cursor-zoom-out animate-fade-in" onClick={() => setZoomImage(null)}>
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm cursor-zoom-out animate-fade-in" role="dialog" aria-modal="true" aria-label="图片预览" onClick={() => setZoomImage(null)}>
             <img src={zoomImage} alt="" className="max-w-[90vw] max-h-[90vh] object-contain rounded-lg shadow-2xl" />
-            <button className="absolute top-4 right-4 p-2 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors" onClick={(e) => { e.stopPropagation(); setZoomImage(null) }}><X className="w-6 h-6" /></button>
+            <button autoFocus className="absolute top-4 right-4 p-2 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors" aria-label="关闭预览" onClick={(e) => { e.stopPropagation(); setZoomImage(null) }}><X className="w-6 h-6" /></button>
           </div>
         )}
         {imageContextMenu && (
           <>
             <div className="fixed inset-0 z-[109]" aria-hidden onClick={() => setImageContextMenu(null)} />
             <div
+              ref={imageMenuRef}
               role="menu"
               aria-label="生成图片操作"
-              className="fixed z-[110] w-52 overflow-hidden rounded-xl border border-tavern-border bg-tavern-bg-card/95 p-1.5 shadow-2xl backdrop-blur-md animate-fade-in"
+              className="fixed z-[110] w-52 overflow-hidden rounded-xl border border-tavern-border bg-tavern-bg-card p-1.5 shadow-2xl animate-fade-in"
               style={{ left: imageContextMenu.x, top: imageContextMenu.y }}
             >
               <button
@@ -359,7 +415,7 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
               <div className="mx-2 border-t border-tavern-border-soft" />
               <button
                 role="menuitem"
-                className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm text-tavern-danger transition-colors hover:bg-tavern-danger/10 focus-visible:bg-tavern-danger/10 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm text-tavern-danger transition-colors hover:bg-[color-mix(in_srgb,var(--tavern-danger)_10%,transparent)] focus-visible:bg-[color-mix(in_srgb,var(--tavern-danger)_10%,transparent)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                 onClick={() => handleDeleteGeneratedImage(imageContextMenu.imageIndex)}
                 disabled={!character}
               >
@@ -391,12 +447,12 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
           className={cn(
             'w-10 h-10 rounded-full flex items-center justify-center shrink-0',
             isNarrator
-              ? 'bg-gradient-to-br from-slate-500/20 to-indigo-500/15 text-indigo-500 ring-2 ring-indigo-500/20 dark:text-indigo-300'
+              ? 'bg-[color-mix(in_srgb,var(--tavern-narrator)_12%,transparent)] text-tavern-narrator ring-2 ring-[color-mix(in_srgb,var(--tavern-narrator)_20%,transparent)]'
               : isPersona
-                ? 'bg-gradient-to-br from-tavern-user/30 to-tavern-user/10 text-tavern-user ring-2 ring-tavern-user/20'
+                ? 'bg-gradient-to-br from-[color-mix(in_srgb,var(--tavern-user)_30%,transparent)] to-[color-mix(in_srgb,var(--tavern-user)_10%,transparent)] text-tavern-user ring-2 ring-[color-mix(in_srgb,var(--tavern-user)_20%,transparent)]'
                 : isDisplaySystem
-                ? 'bg-gradient-to-br from-tavern-accent/30 to-tavern-accent/10 text-tavern-accent ring-2 ring-tavern-accent/20'
-                : 'bg-gradient-to-br from-tavern-assistant/30 to-tavern-assistant/10 text-tavern-assistant ring-2 ring-tavern-assistant/20'
+                ? 'bg-gradient-to-br from-[color-mix(in_srgb,var(--color-accent)_30%,transparent)] to-[color-mix(in_srgb,var(--color-accent)_10%,transparent)] text-tavern-accent ring-2 ring-[color-mix(in_srgb,var(--color-accent)_20%,transparent)]'
+                : 'bg-gradient-to-br from-[color-mix(in_srgb,var(--tavern-assistant)_30%,transparent)] to-[color-mix(in_srgb,var(--tavern-assistant)_10%,transparent)] text-tavern-assistant ring-2 ring-[color-mix(in_srgb,var(--tavern-assistant)_20%,transparent)]'
           )}
         >
           {isNarrator ? (
@@ -417,70 +473,72 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
         </div>
 
         {/* 消息内容 */}
-        <div className={cn(isUser && 'flex flex-col items-end', hasOnlyImages ? 'w-fit' : 'flex-1 min-w-0')}>
-          {/* 名字和时间 */}
-          <div className={cn('flex items-center gap-2 mb-1 text-xs text-tavern-text-muted', isUser && 'flex-row-reverse')}>
+        <div className={cn('relative', isUser && 'flex flex-col items-end', hasOnlyImages ? 'w-fit' : 'flex-1 min-w-0')}>
+          {/* 名字和时间：悬浮小底板，不占位（气泡顶与头像顶对齐）；默认自动隐藏，hover/键盘聚焦时浮现。
+              注：评审 L4 曾建议旁白常显，按用户反馈统一恢复自动隐藏。 */}
+          <div className={cn('absolute -top-8 z-10 inline-flex w-fit items-center gap-2 rounded-md bg-tavern-bg-card px-2 py-0.5 shadow-sm text-[0.8125rem] text-tavern-text-muted opacity-0 transition-opacity pointer-events-none group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 group-hover:pointer-events-auto group-focus-within:pointer-events-auto focus-within:pointer-events-auto', isUser ? 'right-0 flex-row-reverse' : 'left-0')}>
             <span className="font-medium text-tavern-text-soft">
               {isNarrator ? '旁白' : isPersona ? userName : isDisplaySystem ? '系统' : getDisplayName(character) || 'AI'}
             </span>
             {isNarrator && character && (
-              <span className="rounded-full border border-indigo-400/20 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] text-indigo-600 dark:text-indigo-300">
+              <span className="rounded-full border border-[color-mix(in_srgb,var(--tavern-narrator)_20%,transparent)] bg-[color-mix(in_srgb,var(--tavern-narrator)_10%,transparent)] px-1.5 py-0.5 text-[0.8125rem] text-tavern-narrator">
                 推动焦点 · {getDisplayName(character)}
               </span>
             )}
             <span>{formatTime(message.timestamp)}</span>
             {showTokenCount && message.content && (
-              <span className="px-1.5 py-0.5 rounded bg-tavern-bg-hover text-tavern-text-muted/70 text-[10px]" title={message.charUsage ? `输入: ${message.charUsage.inputChars} 字符 · 输出: ${message.charUsage.outputChars} 字符` : ''}>
+              <span className="px-1.5 py-0.5 rounded bg-tavern-bg-soft text-tavern-text-muted text-[0.8125rem]" title={message.charUsage ? `输入: ${message.charUsage.inputChars} 字符 · 输出: ${message.charUsage.outputChars} 字符` : ''}>
                 {message.charUsage ? formatCharCount(message.charUsage.totalChars) : formatCharCount(countChars(message.content).total)}
               </span>
             )}
             {/* Swipe 多候选切换指示器 */}
             {!isUser && !isSystem && message.swipes && message.swipes.length > 1 && (
-              <div className="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-tavern-bg-hover">
+              <div className="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-tavern-bg-soft">
                 <button
-                  className="p-0.5 rounded hover:text-tavern-text hover:bg-tavern-bg disabled:opacity-30"
+                  className="p-1.5 rounded hover:text-tavern-text hover:bg-tavern-bg disabled:opacity-30"
                   onClick={(e) => {
                     e.stopPropagation()
                     if (character) swipeMessage(message.id, -1, character)
                   }}
                   disabled={isStreaming}
                   title="上一个候选"
+                  aria-label="上一个候选"
                 >
-                  <ChevronLeft className="w-3 h-3" />
+                  <ChevronLeft className="w-4 h-4" />
                 </button>
-                <span className="tabular-nums text-[10px] min-w-[28px] text-center">
+                <span className="tabular-nums text-[0.8125rem] min-w-[28px] text-center">
                   {(message.swipeIndex ?? 0) + 1}/{message.swipes.length}
                 </span>
                 <button
-                  className="p-0.5 rounded hover:text-tavern-text hover:bg-tavern-bg disabled:opacity-30"
+                  className="p-1.5 rounded hover:text-tavern-text hover:bg-tavern-bg disabled:opacity-30"
                   onClick={(e) => {
                     e.stopPropagation()
                     if (character) swipeMessage(message.id, 1, character)
                   }}
                   disabled={isStreaming}
                   title="下一个候选"
+                  aria-label="下一个候选"
                 >
-                  <ChevronRight className="w-3 h-3" />
+                  <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
             )}
           </div>
-
           {/* 气泡 */}
           <div
             className={cn(
               'msg-bubble max-w-full transition-shadow duration-300',
-              isHighlighted && 'ring-2 ring-tavern-accent/70 shadow-lg',
+              isHighlighted && 'ring-2 ring-[color-mix(in_srgb,var(--tavern-accent)_70%,transparent)] shadow-lg',
               hasOnlyImages ? 'p-2' : 'px-5 py-3.5',
               isUser && !hasOnlyImages && 'w-fit',
               bubbleStyle === 'round' && 'rounded-2xl',
               bubbleStyle === 'standard' && 'rounded-lg',
               bubbleStyle === 'sharp' && 'rounded-sm',
               isNarrator
-                ? 'border border-indigo-200/70 bg-gradient-to-bl from-slate-50 to-indigo-50/70 shadow-sm text-slate-900 dark:border-indigo-700/40 dark:from-slate-900/95 dark:to-indigo-950/55 dark:text-slate-100 bubble-narrator'
+                ? 'border border-[var(--bubble-narrator-border)] bg-gradient-to-bl from-[var(--bubble-narrator-bg-from)] to-[var(--bubble-narrator-bg-to)] shadow-sm text-[var(--bubble-narrator-text)] bubble-narrator'
                 : isPersona
-                  ? 'bg-gradient-to-bl from-amber-100 to-orange-50 border border-amber-200/60 shadow-md dark:from-amber-900/70 dark:to-orange-900/70 dark:border-amber-700/60 text-amber-950 dark:text-amber-50 bubble-user'
-                  : 'bg-tavern-bg-card border border-tavern-border shadow-sm text-slate-900 dark:text-slate-100'
+                  ? 'bg-gradient-to-bl from-[var(--bubble-user-bg-from)] to-[var(--bubble-user-bg-to)] border border-[var(--bubble-user-border)] shadow-md text-[var(--bubble-user-text)] bubble-user'
+                  : 'bg-tavern-bg-card border border-tavern-border shadow-sm text-tavern-text'
             )}
           >
             {/* 引用回复：被引用消息摘要（P1-5） */}
@@ -504,72 +562,57 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
               </button>
             )}
             {message.images?.length > 0 && (
-              <ErrorBoundary fallback={<div className="text-xs text-tavern-danger">⚠️ 图片加载异常</div>}>
+              <ErrorBoundary fallback={<div className="text-xs text-tavern-danger flex items-center gap-1"><AlertTriangle className="w-3.5 h-3.5" aria-hidden /> 图片加载异常</div>}>
               <div className={cn('flex flex-wrap gap-2', (displayContent || thought) && 'mb-2')}>
                 {message.images.map((img, i) => (
                   imgErrors.has(i) ? (
                     <button
                       key={i}
                       onClick={() => setImgErrors(prev => { const next = new Set(prev); next.delete(i); return next })}
-                      className="w-24 h-24 rounded-lg bg-tavern-bg-hover flex flex-col items-center justify-center text-tavern-text-muted text-xs gap-1 cursor-pointer hover:bg-tavern-bg-hover/80 transition-colors"
+                      className="w-24 h-24 rounded-lg bg-tavern-bg-hover flex flex-col items-center justify-center text-tavern-text-muted text-xs gap-1 cursor-pointer hover:opacity-80 transition-opacity"
                       title="点击重新加载"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
                       <span>加载失败</span>
                     </button>
                   ) : (
-                    <img
+                    /* 修复 C3：内联图片同样包进 button，键盘可聚焦放大 */
+                    <button
                       key={i}
-                      src={img}
-                      alt=""
-                      className="max-w-48 max-h-48 rounded-lg object-cover cursor-pointer hover:opacity-80 transition-opacity"
+                      type="button"
+                      aria-label={`放大查看生成图片 ${i + 1}`}
+                      className="rounded-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tavern-accent"
                       onClick={() => setZoomImage(img)}
-                      onError={() => setImgErrors((prev) => new Set(prev).add(i))}
-                    />
+                    >
+                      <img
+                        src={img}
+                        alt=""
+                        className="max-w-48 max-h-48 rounded-lg object-cover hover:opacity-80 transition-opacity"
+                        onError={() => setImgErrors((prev) => new Set(prev).add(i))}
+                      />
+                    </button>
                   )
                 ))}
               </div>
               </ErrorBoundary>
             )}
-            {/* 心理描写折叠区块 */}
+            {/* 心理描写折叠区块（与群聊共用 ThoughtBlock） */}
             {thought && !isSystem && (
-              <div className="mb-2 rounded-lg bg-tavern-bg-soft border border-tavern-border-soft px-3 py-2">
-                <button
-                  onClick={() => setThoughtExpanded(!thoughtExpanded)}
-                  className="text-xs text-tavern-text-muted flex items-center gap-1 hover:text-tavern-text-soft"
-                >
-                  <span>💭 内心想法</span>
-                  <span>{thoughtExpanded ? '▼' : '▶'}</span>
-                </button>
-                {thoughtExpanded && (
-                  <div className="mt-1.5 text-sm italic text-tavern-text-muted select-text whitespace-pre-wrap" style={{ userSelect: 'text' }}>
-                    {thought}
-                  </div>
-                )}
-              </div>
+              <ThoughtBlock thought={thought} defaultExpanded={autoExpandThought} />
             )}
             {/* system 消息只显示图片，不渲染对话文本 */}
             {!isSystem && (
-              <ErrorBoundary fallback={<pre className="text-xs text-tavern-danger whitespace-pre-wrap break-all">⚠️ 消息渲染异常</pre>}>
+              <ErrorBoundary fallback={<pre className="text-xs text-tavern-danger whitespace-pre-wrap break-all flex items-center gap-1"><AlertTriangle className="w-3.5 h-3.5" aria-hidden /> 消息渲染异常</pre>}>
                 <RoleplayContentRenderer
-                  content={
-                    displayContent ||
-                    (isStreamingThis
-                      ? ''
-                      : thought
-                        ? '💭 内容已在"内心想法"中展开'
-                        : '（空消息）')
-                  }
+                  content={displayContent}
                   contentRenderMode={message.contentRenderMode}
                   isStreaming={isStreamingThis}
                   emptyFallback={
-                    !isStreamingThis ? (
-                      thought ? (
-                        <p className="text-tavern-text-muted">💭 内容已在"内心想法"中展开</p>
-                      ) : (
-                        <p className="text-tavern-text-muted">（空消息）</p>
-                      )
-                    ) : null
+                    <MessageEmptyFallback
+                      isStreaming={isStreamingThis}
+                      hasThought={!!thought}
+                      hasImages={(message.images?.length ?? 0) > 0}
+                    />
                   }
                   onImageClick={setZoomImage}
                   streamingClassName="typing-cursor"
@@ -585,14 +628,14 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
             )}
             {/* 生成失败/截断提示：错误原因随消息持久化，正文保留不污染 */}
             {!isStreamingThis && message.generationError && (
-              <div className="mt-2 text-xs text-tavern-danger">
-                ⚠️ 生成中断：{message.generationError}
+              <div className="mt-2 text-xs text-tavern-danger flex items-center gap-1">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden /> 生成中断：{message.generationError}
               </div>
             )}
             {/* 仅展示需要用户知晓的收尾状态；普通句界收束属于内部细节。 */}
             {!isStreamingThis && !message.generationError && shouldDisplayGenerationNotice(message.generationNotice) && (
-              <div className="mt-2 text-xs text-tavern-text-muted/80">
-                ℹ️ {message.generationNotice}
+              <div className="mt-2 text-xs text-tavern-text-muted flex items-center gap-1">
+                <Info className="w-3.5 h-3.5 shrink-0" aria-hidden /> {message.generationNotice}
               </div>
             )}
             {/* 翻译状态指示 */}
@@ -623,7 +666,7 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
                 <button
                   type="button"
                   onClick={() => setShowBranchMenu((v) => !v)}
-                  className="inline-flex items-center gap-1 rounded-full border border-tavern-border bg-tavern-bg-card/90 px-2.5 py-0.5 text-[11px] font-medium text-tavern-text-soft hover:border-tavern-accent/60 hover:text-tavern-accent transition-colors shadow-sm"
+                  className="inline-flex items-center gap-1 rounded-full border border-tavern-border bg-tavern-bg-card/90 px-2.5 py-0.5 text-[0.6875rem] font-medium text-tavern-text-soft hover:border-tavern-accent/60 hover:text-tavern-accent transition-colors shadow-sm"
                   title="查看从此处分出的剧情分支"
                 >
                   <GitBranch className="w-3 h-3 text-tavern-accent" />
@@ -638,7 +681,7 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
                         isUser ? 'right-0' : 'left-0',
                       )}
                     >
-                      <div className="px-2 py-1 text-[10px] font-medium text-tavern-text-muted">
+                      <div className="px-2 py-1 text-[0.625rem] font-medium text-tavern-text-muted">
                         从此楼层延伸的分支
                       </div>
                       <div className="max-h-48 overflow-y-auto space-y-0.5">
@@ -656,13 +699,13 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
                               <span className="text-xs font-medium text-tavern-text truncate">
                                 {branchSession.title}
                               </span>
-                              <span className="text-[10px] text-tavern-text-muted shrink-0">
+                              <span className="text-[0.625rem] text-tavern-text-muted shrink-0">
                                 {relation === 'sibling' ? '同点兄弟 · ' : ''}
                                 {branchSession.messageCount} 楼
                               </span>
                             </div>
                             {branchSession.branchNote && (
-                              <div className="text-[10px] text-tavern-accent truncate mt-0.5">
+                              <div className="text-[0.625rem] text-tavern-accent truncate mt-0.5">
                                 {branchSession.branchNote}
                               </div>
                             )}
@@ -756,7 +799,7 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
                     : <Sparkles className="w-3.5 h-3.5" />}
                   生成方向
                 </button>
-                {directionError && <p className="mt-1 text-[10px] text-tavern-danger">{directionError}</p>}
+                {directionError && <p className="mt-1 text-[0.625rem] text-tavern-danger">{directionError}</p>}
               </div>
           )}
 
@@ -805,6 +848,9 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
     {zoomImage && (
       <div
         className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm cursor-zoom-out animate-fade-in"
+        role="dialog"
+        aria-modal="true"
+        aria-label="图片预览"
         onClick={() => setZoomImage(null)}
       >
         <img
@@ -813,7 +859,9 @@ export const MessageBubble = React.memo(function MessageBubble({ message, charac
           className="max-w-[90vw] max-h-[90vh] object-contain rounded-lg shadow-2xl"
         />
         <button
+          autoFocus
           className="absolute top-4 right-4 p-2 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors"
+          aria-label="关闭预览"
           onClick={(e) => { e.stopPropagation(); setZoomImage(null) }}
         >
           <X className="w-6 h-6" />

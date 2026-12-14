@@ -65,7 +65,7 @@ function CompareMessageColumn({
                 : 'border-tavern-border-soft bg-tavern-bg-soft/75',
             )}
           >
-            <div className="flex items-center justify-between gap-2 mb-1 text-[10px] text-tavern-text-muted">
+            <div className="flex items-center justify-between gap-2 mb-1 text-[0.625rem] text-tavern-text-muted">
               <span className="font-semibold text-tavern-text-soft">
                 {speaker.name}
               </span>
@@ -76,7 +76,7 @@ function CompareMessageColumn({
         )
       })}
       {messages.length > 30 && (
-        <div className="text-center text-[11px] text-tavern-text-muted py-1">
+        <div className="text-center text-[0.6875rem] text-tavern-text-muted py-1">
           后文还有 {messages.length - 30} 条消息，切换至该分支可阅读完整记录
         </div>
       )}
@@ -157,7 +157,7 @@ export function BranchCompareDrawer({
       {/* 左右分支选择器 */}
       <div className="grid grid-cols-2 gap-2.5 p-3 border-b border-tavern-border-soft bg-tavern-bg/40">
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[11px]">
+          <div className="flex items-center justify-between text-[0.6875rem]">
             <span className="font-semibold text-sky-500">分支 A</span>
             <button
               type="button"
@@ -182,7 +182,7 @@ export function BranchCompareDrawer({
         </div>
 
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[11px]">
+          <div className="flex items-center justify-between text-[0.6875rem]">
             <span className="font-semibold text-tavern-accent">分支 B</span>
             <button
               type="button"

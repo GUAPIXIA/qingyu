@@ -541,10 +541,10 @@ export function ImageGenModelsSection() {
           <div className="flex items-center gap-1.5">
             <span className="text-xs text-tavern-text-soft truncate">{param.label}</span>
             {overridden && (
-              <span className="text-[10px] px-1 rounded bg-tavern-accent-soft text-tavern-accent shrink-0">已改</span>
+              <span className="text-[0.625rem] px-1 rounded bg-tavern-accent-soft text-tavern-accent shrink-0">已改</span>
             )}
           </div>
-          <div className="text-[10px] text-tavern-text-muted font-mono truncate">{param.id}</div>
+          <div className="text-[0.625rem] text-tavern-text-muted font-mono truncate">{param.id}</div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           {control}
@@ -581,7 +581,7 @@ export function ImageGenModelsSection() {
             <Box className="w-3.5 h-3.5 text-tavern-accent" />
             工作流参数
             {overrideCount > 0 && (
-              <span className="text-[10px] px-1.5 rounded bg-tavern-accent-soft text-tavern-accent">
+              <span className="text-[0.625rem] px-1.5 rounded bg-tavern-accent-soft text-tavern-accent">
                 {overrideCount} 项已覆盖
               </span>
             )}
@@ -590,7 +590,7 @@ export function ImageGenModelsSection() {
             <button
               type="button"
               onClick={resetAllOverrides}
-              className="text-[11px] text-tavern-text-muted hover:text-tavern-accent"
+              className="text-[0.6875rem] text-tavern-text-muted hover:text-tavern-accent"
             >
               全部还原
             </button>
@@ -599,7 +599,7 @@ export function ImageGenModelsSection() {
 
         {groups.map((group) => (
           <div key={group.id} className="space-y-1.5">
-            <div className="text-[11px] text-tavern-text-muted">
+            <div className="text-[0.6875rem] text-tavern-text-muted">
               {group.title}
               <span className="ml-1.5 text-tavern-text-muted/70">{group.classType}</span>
             </div>
@@ -609,13 +609,13 @@ export function ImageGenModelsSection() {
 
         {advancedGroups.length > 0 && (
           <details className="group">
-            <summary className="cursor-pointer text-[11px] text-tavern-text-muted hover:text-tavern-text select-none">
+            <summary className="cursor-pointer text-[0.6875rem] text-tavern-text-muted hover:text-tavern-text select-none">
               高级参数（种子等）
             </summary>
             <div className="mt-2 space-y-3">
               {advancedGroups.map((group) => (
                 <div key={group.id} className="space-y-1.5">
-                  <div className="text-[11px] text-tavern-text-muted">{group.title}</div>
+                  <div className="text-[0.6875rem] text-tavern-text-muted">{group.title}</div>
                   {group.parameters.filter((p) => p.advanced).map(renderParameter)}
                 </div>
               ))}
@@ -635,17 +635,17 @@ export function ImageGenModelsSection() {
         {analysis.dependencies.map((dep) => (
           <div key={`${dep.nodeId}.${dep.inputName}`} className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-[11px] text-tavern-text-muted">{dep.label}</div>
+              <div className="text-[0.6875rem] text-tavern-text-muted">{dep.label}</div>
               <div className="text-xs text-tavern-text-soft font-mono truncate">{dep.value}</div>
             </div>
             {dep.available === false ? (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-tavern-danger/10 text-tavern-danger shrink-0">
+              <span className="text-[0.625rem] px-1.5 py-0.5 rounded bg-tavern-danger/10 text-tavern-danger shrink-0">
                 未找到
               </span>
             ) : dep.available === true ? (
               <Check className="w-3 h-3 text-tavern-success shrink-0" />
             ) : (
-              <span className="text-[10px] text-tavern-text-muted shrink-0">未校验</span>
+              <span className="text-[0.625rem] text-tavern-text-muted shrink-0">未校验</span>
             )}
           </div>
         ))}
@@ -683,7 +683,7 @@ export function ImageGenModelsSection() {
         {analysis.warnings.length > 0 && (
           <ul className="space-y-1">
             {analysis.warnings.map((warning) => (
-              <li key={warning.code} className="text-[11px] text-tavern-text-muted flex gap-1.5">
+              <li key={warning.code} className="text-[0.6875rem] text-tavern-text-muted flex gap-1.5">
                 <span className="text-tavern-text-muted/60">•</span>
                 <span>{warning.message}</span>
               </li>
@@ -715,7 +715,7 @@ export function ImageGenModelsSection() {
             <MessageSquareText className="w-3.5 h-3.5 text-tavern-accent" />
             提示词入口
           </div>
-          <p className="text-[11px] text-tavern-text-muted mt-1 leading-relaxed">
+          <p className="text-[0.6875rem] text-tavern-text-muted mt-1 leading-relaxed">
             已根据连接关系预选。请确认每个文本输入的用途；选择“保持原值”的输入不会被生成请求改写。
           </p>
         </div>
@@ -736,11 +736,11 @@ export function ImageGenModelsSection() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="text-xs text-tavern-text-soft truncate">{title}</div>
-                    <div className="text-[10px] text-tavern-text-muted font-mono">
+                    <div className="text-[0.625rem] text-tavern-text-muted font-mono">
                       {binding.nodeId}.{inputName}
                     </div>
                     {binding.workflowValue && (
-                      <div className="text-[10px] text-tavern-text-muted/80 truncate mt-0.5" title={binding.workflowValue}>
+                      <div className="text-[0.625rem] text-tavern-text-muted/80 truncate mt-0.5" title={binding.workflowValue}>
                         原值：{binding.workflowValue}
                       </div>
                     )}
@@ -754,7 +754,7 @@ export function ImageGenModelsSection() {
                         aria-pressed={role === choice.value}
                         onClick={() => setPromptBindingRole(target, choice.value)}
                         className={cn(
-                          'px-2 py-1 rounded-[calc(0.375rem_-_1px)] text-[10px] transition-colors',
+                          'px-2 py-1 rounded-[calc(0.375rem_-_1px)] text-[0.625rem] transition-colors',
                           role === choice.value
                             ? choice.value === 'negative'
                               ? 'bg-tavern-warning/15 text-tavern-warning'
@@ -776,7 +776,7 @@ export function ImageGenModelsSection() {
           <div className="p-3 border-t border-tavern-warning/20 bg-tavern-warning/5 space-y-2.5">
             <div>
               <div className="text-xs font-medium text-tavern-text">负面提示词</div>
-              <p className="text-[11px] text-tavern-text-muted mt-0.5">{modes.find((item) => item.value === mode)?.hint}</p>
+              <p className="text-[0.6875rem] text-tavern-text-muted mt-0.5">{modes.find((item) => item.value === mode)?.hint}</p>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {modes.map((item) => (
@@ -788,7 +788,7 @@ export function ImageGenModelsSection() {
                     ? { ...current, negativePromptMode: item.value }
                     : current)}
                   className={cn(
-                    'px-2.5 py-1 rounded-lg text-[11px] border transition-colors',
+                    'px-2.5 py-1 rounded-lg text-[0.6875rem] border transition-colors',
                     mode === item.value
                       ? 'border-tavern-warning/40 bg-tavern-warning/15 text-tavern-warning'
                       : 'border-tavern-border-soft bg-tavern-bg-card text-tavern-text-muted hover:text-tavern-text',
@@ -828,7 +828,7 @@ export function ImageGenModelsSection() {
             <FileJson2 className="w-3.5 h-3.5 text-tavern-accent" />
             ComfyUI Desktop 工作流
           </div>
-          <p className="text-[11px] text-tavern-text-muted mt-1">
+          <p className="text-[0.6875rem] text-tavern-text-muted mt-1">
             工作流是参数的唯一来源。自动读取 Desktop 安装目录并转换为可执行格式。
           </p>
         </div>

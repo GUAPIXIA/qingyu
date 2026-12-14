@@ -4,6 +4,7 @@ import { formatRelativeTime } from '../../utils/format'
 import { charAssetUrl } from '../../utils/asset'
 import { X, Edit3, MessageSquare, Tag, BookOpen, Sparkles, MessageCircle, MessagesSquare, Settings, Link2, User, Clock } from 'lucide-react'
 import { useState } from 'react'
+import { useOverlayRegistration } from '../../lib/overlayRegistry'
 
 interface CharacterDetailProps {
   character: Character
@@ -50,6 +51,8 @@ function TagList({ tags }: { tags: string[] | unknown }) {
 }
 
 export function CharacterDetail({ character, onClose, onEdit, onChat }: CharacterDetailProps) {
+  // 修复 M13：本详情层由父级条件渲染（挂载即打开），显式登记弹层
+  useOverlayRegistration(true)
   const [imgError, setImgError] = useState(false)
   const coverSrc = charAssetUrl(character.id, 'cover', character.updatedAt)
   const hasTranslation = character.translatedContent && Object.keys(character.translatedContent).length > 0

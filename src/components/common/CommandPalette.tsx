@@ -1,34 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  BookOpen,
-  Bot,
   Copy,
-  Cpu,
   Download,
-  Info,
-  MessageCircle,
-  MessageSquare,
   MessageSquarePlus,
-  Plug,
   Plus,
-  Regex,
   Search,
-  Settings,
-  SlidersHorizontal,
   Square,
   Terminal,
-  User,
-  Users,
-  Zap,
   type LucideIcon,
 } from 'lucide-react'
 import { useChatStore } from '../../store/useChatStore'
 import { useGroupChatStore } from '../../store/useGroupChatStore'
 import { pushToast } from '../../store/useToastStore'
 import { cn } from '../../lib/utils'
+import { useOverlayRegistration } from '../../lib/overlayRegistry'
 import { listCommands } from '../../commands/registry'
 import { registerBuiltinCommands } from '../../commands/builtin'
+import { SIDEBAR_NAV_ITEMS } from '../layout/Sidebar'
 
 interface Command {
   /** 唯一 id，同时作为过滤匹配的补充文本 */
@@ -51,6 +40,8 @@ interface CommandPaletteProps {
  * 支持文本过滤、↑↓ 选择、Enter 执行、Esc/遮罩点击关闭。
  */
 export function CommandPalette({ open, onClose }: CommandPaletteProps) {
+  // 修复 M13：显式登记弹层
+  useOverlayRegistration(open)
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [selectedIdx, setSelectedIdx] = useState(0)
@@ -128,21 +119,16 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         },
       },
       ...slashCommands,
-      { id: 'page-chat', label: '前往：聊天', icon: MessageSquare, group: '页面', action: () => navigate('/chat') },
-      { id: 'page-group', label: '前往：群聊', icon: Users, group: '页面', action: () => navigate('/group') },
-      { id: 'page-characters', label: '前往：角色', icon: Bot, group: '页面', action: () => navigate('/characters') },
+      // 修复 M8：页面命令与侧栏导航共用 SIDEBAR_NAV_ITEMS 单一事实源，
+      // 名称/图标不再两套清单漂移（聊天→对话、角色→角色卡、人设→身份、用量统计→用量、MCP 工具→MCP）
+      ...SIDEBAR_NAV_ITEMS.map((item) => ({
+        id: `page-${item.to.slice(1)}`,
+        label: `前往：${item.label}`,
+        icon: item.icon,
+        group: '页面',
+        action: () => navigate(item.to),
+      })),
       { id: 'page-character-create', label: '前往：制作角色卡', icon: Plus, group: '页面', action: () => navigate('/character-create') },
-      { id: 'page-lorebook', label: '前往：世界书', icon: BookOpen, group: '页面', action: () => navigate('/lorebook') },
-      { id: 'page-presets', label: '前往：预设', icon: SlidersHorizontal, group: '页面', action: () => navigate('/presets') },
-      { id: 'page-regex', label: '前往：正则', icon: Regex, group: '页面', action: () => navigate('/regex') },
-      { id: 'page-quick-replies', label: '前往：快捷回复', icon: Zap, group: '页面', action: () => navigate('/quick-replies') },
-      { id: 'page-personas', label: '前往：人设', icon: User, group: '页面', action: () => navigate('/personas') },
-      { id: 'page-api', label: '前往：模型', icon: Plug, group: '页面', action: () => navigate('/api') },
-      { id: 'page-mcp', label: '前往：MCP 工具', icon: Cpu, group: '页面', action: () => navigate('/mcp') },
-      { id: 'page-usage', label: '前往：用量统计', icon: Info, group: '页面', action: () => navigate('/usage') },
-      { id: 'page-announcements', label: '前往：公告', icon: MessageCircle, group: '页面', action: () => navigate('/announcements') },
-      { id: 'page-help', label: '前往：帮助', icon: Info, group: '页面', action: () => navigate('/help') },
-      { id: 'page-settings', label: '前往：设置', icon: Settings, group: '页面', action: () => navigate('/settings') },
   ]
 
   // 过滤：匹配 label / desc / id
@@ -165,8 +151,11 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const execute = (cmd: Command) => {
     onClose()
     cmd.action()
-    // UEX-P1-36：执行后低噪轻提示，命令不再零反馈
-    pushToast({ variant: 'info', title: `已执行：${cmd.label}`, durationMs: 2000, requestId: 'command-palette' })
+    // 修复 L2：跳转/插入类命令的结果本身可见，不再冗余弹「已执行」；
+    // 仅无可见结果的动作（复制到剪贴板、空闲时停止生成）保留低噪提示
+    if (cmd.id === 'copy-last-ai' || cmd.id === 'stop-streaming') {
+      pushToast({ variant: 'info', title: `已执行：${cmd.label}`, durationMs: 2000, requestId: 'command-palette' })
+    }
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -215,7 +204,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             placeholder="搜索命令或输入页面名称…"
             className="flex-1 bg-transparent outline-none text-sm text-tavern-text placeholder:text-tavern-text-muted"
           />
-          <kbd className="px-1.5 py-0.5 rounded text-[10px] bg-tavern-bg-hover text-tavern-text-muted border border-tavern-border-soft shrink-0">Esc</kbd>
+          <kbd className="px-1.5 py-0.5 rounded text-[0.625rem] bg-tavern-bg-hover text-tavern-text-muted border border-tavern-border-soft shrink-0">Esc</kbd>
         </div>
         {/* 命令列表 */}
         <div id="command-palette-list" role="listbox" className="max-h-[45vh] overflow-y-auto py-1.5">
@@ -227,7 +216,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             if (items.length === 0) return null
             return (
               <div key={group}>
-                <div className="px-4 pt-2 pb-1 text-[11px] font-medium text-tavern-text-muted">{group}</div>
+                <div className="px-4 pt-2 pb-1 text-[0.6875rem] font-medium text-tavern-text-muted">{group}</div>
                 {items.map((cmd) => {
                   const idx = filtered.indexOf(cmd)
                   const selected = idx === selectedIdx
@@ -249,7 +238,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                       <Icon className="w-4 h-4 shrink-0" />
                       <span className="flex-1 truncate">{cmd.label}</span>
                       {cmd.desc && <span className="text-xs text-tavern-text-muted truncate">{cmd.desc}</span>}
-                      {selected && <kbd className="px-1.5 py-0.5 rounded text-[10px] bg-tavern-bg-hover text-tavern-text-muted border border-tavern-border-soft shrink-0">↵</kbd>}
+                      {selected && <kbd className="px-1.5 py-0.5 rounded text-[0.625rem] bg-tavern-bg-hover text-tavern-text-muted border border-tavern-border-soft shrink-0">↵</kbd>}
                     </button>
                   )
                 })}

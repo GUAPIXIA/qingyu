@@ -14,9 +14,9 @@ describe('useToastStore', () => {
     expect(useToastStore.getState().toasts[0].durationMs).toBe(4000)
   })
 
-  it('error 默认时长更长', () => {
+  it('error 默认常驻（durationMs=0，需手动关闭）', () => {
     useToastStore.getState().push({ title: 'err', variant: 'error' })
-    expect(useToastStore.getState().toasts[0].durationMs).toBe(8000)
+    expect(useToastStore.getState().toasts[0].durationMs).toBe(0)
   })
 
   it('同 requestId 只保留最新', () => {

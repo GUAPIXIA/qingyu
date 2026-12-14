@@ -106,12 +106,12 @@ export function GreetingPickerModal({ open, group, messagesCount, isStreaming, o
               {member.avatar ? (
                 <img src={member.avatar} className="w-5 h-5 rounded-full object-cover" alt="" />
               ) : (
-                <div className="w-5 h-5 rounded-full bg-tavern-bg-hover flex items-center justify-center text-[10px] font-bold text-tavern-text-muted">
+                <div className="w-5 h-5 rounded-full bg-tavern-bg-hover flex items-center justify-center text-[0.625rem] font-bold text-tavern-text-muted">
                   {member.charName[0]}
                 </div>
               )}
               <span className="text-xs font-medium text-tavern-text">{member.charName}</span>
-              <span className="text-[10px] text-tavern-text-muted">{member.greetings.length} 条开场白</span>
+              <span className="text-[0.625rem] text-tavern-text-muted">{member.greetings.length} 条开场白</span>
             </div>
             {member.greetings.map((greeting, gi) => (
               <button
@@ -126,11 +126,11 @@ export function GreetingPickerModal({ open, group, messagesCount, isStreaming, o
                 className="w-full text-left px-3 py-2.5 rounded-lg border border-tavern-border-soft hover:bg-tavern-accent-soft/30 text-xs text-tavern-text transition-all group"
                 style={group.themeColor ? { ['--gc-theme' as string]: group.themeColor } : undefined}
               >
-                <span className="text-tavern-text-muted text-[10px] block mb-0.5">
+                <span className="text-tavern-text-muted text-[0.625rem] block mb-0.5">
                   {member.greetings.length > 1 ? `开场白 #${gi + 1}` : '开场白'}
                 </span>
                 <span className="line-clamp-3 whitespace-pre-wrap">{replaceVariables(greeting, userContext.userName, member.rawName)}</span>
-                <div className="mt-2 text-[10px] opacity-0 group-hover:opacity-100 transition-opacity"
+                <div className="mt-2 text-[0.625rem] opacity-0 group-hover:opacity-100 transition-opacity"
                   style={group.themeColor ? { color: group.themeColor } : undefined}>
                   点击以 {member.charName} 的身份发送此开场白
                 </div>

@@ -140,7 +140,7 @@ export function PromptEntryEditor({ entry, onChange }: PromptEntryEditorProps) {
                 key={m.label}
                 type="button"
                 onClick={() => insertMacro(m.snippet)}
-                className="px-1.5 py-0.5 rounded text-[11px] bg-tavern-bg-hover text-tavern-text-muted hover:text-tavern-accent transition-colors"
+                className="px-1.5 py-0.5 rounded text-[0.6875rem] bg-tavern-bg-hover text-tavern-text-muted hover:text-tavern-accent transition-colors"
                 title={`插入 ${m.snippet}`}
               >
                 +{m.label}
@@ -159,7 +159,7 @@ export function PromptEntryEditor({ entry, onChange }: PromptEntryEditorProps) {
 
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] text-tavern-text-muted mr-1">触发时机（不选 = 全部生效）：</span>
+          <span className="text-[0.6875rem] text-tavern-text-muted mr-1">触发时机（不选 = 全部生效）：</span>
           {TRIGGER_OPTIONS.map((opt) => {
             const active = activeTriggers.includes(opt.value)
             return (
@@ -168,7 +168,7 @@ export function PromptEntryEditor({ entry, onChange }: PromptEntryEditorProps) {
                 type="button"
                 onClick={() => toggleTrigger(opt.value)}
                 className={cn(
-                  'px-2 py-0.5 rounded-md text-[11px] border transition-colors',
+                  'px-2 py-0.5 rounded-md text-[0.6875rem] border transition-colors',
                   active
                     ? 'border-tavern-accent bg-tavern-accent-soft text-tavern-accent'
                     : 'border-tavern-border-soft text-tavern-text-muted hover:border-tavern-border',

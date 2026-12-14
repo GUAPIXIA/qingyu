@@ -65,12 +65,12 @@ export function SpatialSuggestionNotice({ characterId, groupId, sessionId, world
   }, [noticeKey, enabled])
   if (autoApplied && !suggestions.length && !failed && !error) {
     if (!enabled || syncNotice !== noticeKey) return null
-    return <div role="status" aria-live="polite" aria-atomic="true" className="flex items-center gap-2 rounded-lg bg-tavern-accent-soft px-3 py-1.5 text-[11px] text-tavern-text-muted">
+    return <div role="status" aria-live="polite" aria-atomic="true" className="flex items-center gap-2 rounded-lg bg-tavern-accent-soft px-3 py-1.5 text-[0.6875rem] text-tavern-text-muted">
       <MapPin className="h-3 w-3 shrink-0 text-tavern-accent" /><span>本轮位置已自动同步</span>
     </div>
   }
   if (!worldId || !enabled || (!suggestions.length && !failed && !error && !autoApplied && !changed && !expired && !groupApplied && !extracting)) return null
-  return <div role="status" className="flex flex-wrap items-center gap-2 py-1.5 text-[11px] text-tavern-text-muted">
+  return <div role="status" className="flex flex-wrap items-center gap-2 py-1.5 text-[0.6875rem] text-tavern-text-muted">
     <MapPin className="h-3 w-3 shrink-0 text-tavern-accent" />
     <span className="min-w-0 flex-1 truncate">{synchronizing ? '正在自动同步位置 · 对话仍使用已确认位置' : suggestions.length ? `${suggestions.length} 条位置建议待核对 · 继续发送将使用已确认位置` : failed || error ? '位置提取未完成 · 对话仍使用已确认位置' : changed ? '已应用位置的来源已变化 · 当前位置保持不变' : expired ? '位置建议已失效 · 当前已确认位置保持不变' : extracting ? '正在提取本轮位置 · 对话仍使用已确认位置' : groupApplied ? '本轮位置已确认 · 可查看或撤销' : '本轮位置已自动同步'}</span>
     <button type="button" onClick={onOpen} className="shrink-0 text-tavern-accent hover:underline">{!suggestions.length && !failed && !error && (autoApplied || groupApplied) ? '查看或撤销' : '查看画板建议'}</button>

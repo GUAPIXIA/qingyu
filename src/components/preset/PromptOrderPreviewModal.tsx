@@ -130,12 +130,12 @@ export function PromptOrderPreviewModal({ open, onClose, preset }: PromptOrderPr
                     <Icon className="h-3.5 w-3.5 shrink-0" />
                     <span>{config.label}</span>
                     {message.debugSource?.label && (
-                      <span className="px-1.5 py-0.5 rounded bg-tavern-bg-card/80 text-tavern-text-soft text-[11px] font-normal">
+                      <span className="px-1.5 py-0.5 rounded bg-tavern-bg-card/80 text-tavern-text-soft text-[0.6875rem] font-normal">
                         {message.debugSource.label}
                       </span>
                     )}
                     {message.isPrefill && (
-                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-500 text-[11px] font-normal">
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-500 text-[0.6875rem] font-normal">
                         <Sparkles className="w-3 h-3" />
                         回复预填
                       </span>

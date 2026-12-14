@@ -12,6 +12,7 @@ import { Edit3, Trash2, MessageSquare, Download, Pin, Languages, Loader2, MoreHo
 import { Eye, EyeOff } from 'lucide'
 import { MorphingIcon } from '../common/MorphingIcon'
 import { useState, useMemo, memo } from 'react'
+import { useOverlayRegistration } from '../../lib/overlayRegistry'
 import { cn } from '../../lib/utils'
 
 interface CharacterCardProps {
@@ -50,7 +51,7 @@ const SIZE_CONFIG = {
     showCreator: false,
     padding: 'p-1.5',
     gap: 'gap-1',
-    tagSize: 'text-[10px]',
+    tagSize: 'text-[0.625rem]',
   },
   md: {
     coverAspect: 'aspect-[3/4]',
@@ -65,7 +66,7 @@ const SIZE_CONFIG = {
     showCreator: true,
     padding: 'p-2.5',
     gap: 'gap-1.5',
-    tagSize: 'text-[10px]',
+    tagSize: 'text-[0.625rem]',
   },
   lg: {
     coverAspect: 'aspect-[2/3]',
@@ -95,6 +96,9 @@ function CharacterCardImpl({ character, onEdit, onDelete, onChat, onDetail, view
   const [showCardMenu, setShowCardMenu] = useState(false)
   const [imgError, setImgError] = useState(false)
   const [showPreview, setShowPreview] = useState(false)
+  // 修复 M13：显式登记弹层（卡片菜单 / 封面预览）
+  useOverlayRegistration(showCardMenu)
+  useOverlayRegistration(showPreview)
   const [translating, setTranslating] = useState(false)
   // UEX-P1-18：导出进行中态（按钮 disabled/图标转圈，防重入）
   const [exporting, setExporting] = useState<'png' | 'json' | 'cover' | null>(null)
@@ -556,7 +560,7 @@ function CharacterCardImpl({ character, onEdit, onDelete, onChat, onDetail, view
 
         {/* 首条消息预览（中/大卡） */}
         {cardSize !== 'sm' && character.firstMessage && (
-          <p className={cn('text-tavern-text-muted/70 mt-1 line-clamp-2 leading-relaxed', cardSize === 'lg' ? 'text-xs' : 'text-[11px]')}>
+          <p className={cn('text-tavern-text-muted/70 mt-1 line-clamp-2 leading-relaxed', cardSize === 'lg' ? 'text-xs' : 'text-[0.6875rem]')}>
             {character.translatedContent?.firstMessage ?? character.firstMessage}
           </p>
         )}

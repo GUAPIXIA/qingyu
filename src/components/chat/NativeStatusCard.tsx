@@ -27,7 +27,7 @@ function MeterDeltaBadge({ delta }: { delta?: number }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold tabular-nums leading-none',
+        'inline-flex items-center px-1.5 py-0.5 rounded-md text-[0.625rem] font-semibold tabular-nums leading-none',
         positive
           ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25'
           : 'bg-rose-500/12 text-rose-600 dark:text-rose-400 border border-rose-500/25',
@@ -73,7 +73,7 @@ function StatusFieldView({ field }: { field: StatusField }) {
   if (field.kind === 'tags') {
     return (
       <div className="sm:col-span-2 rounded-xl bg-tavern-bg-soft/85 border border-tavern-border-soft px-3 py-2.5 space-y-2">
-        <div className="text-[11px] font-medium text-tavern-text-muted">{field.key}</div>
+        <div className="text-[0.6875rem] font-medium text-tavern-text-muted">{field.key}</div>
         <div className="flex flex-wrap gap-1.5">
           {field.tags.map((tag, idx) => (
             <span
@@ -137,7 +137,7 @@ export function NativeStatusCard({
   const bodyContent = (
     <div className={cn('space-y-3', embedded ? 'p-3.5' : 'p-3.5')}>
       {showSource ? (
-        <pre className="text-[11px] leading-relaxed font-mono text-tavern-text-soft bg-tavern-bg-soft border border-tavern-border-soft rounded-xl p-3 overflow-x-auto whitespace-pre-wrap select-text">
+        <pre className="text-[0.6875rem] leading-relaxed font-mono text-tavern-text-soft bg-tavern-bg-soft border border-tavern-border-soft rounded-xl p-3 overflow-x-auto whitespace-pre-wrap select-text">
           {card.rawSource}
         </pre>
       ) : (
@@ -145,7 +145,7 @@ export function NativeStatusCard({
           {card.sections.map((section, sIdx) => (
             <div key={`${section.title}-${sIdx}`} className="space-y-2">
               {showSectionHeader && (
-                <div className="text-[11px] font-semibold tracking-wide text-tavern-text-muted flex items-center gap-1.5">
+                <div className="text-[0.6875rem] font-semibold tracking-wide text-tavern-text-muted flex items-center gap-1.5">
                   <span className="w-1 h-3 rounded-full bg-tavern-accent/80" />
                   <span>{section.title}</span>
                 </div>
@@ -161,7 +161,7 @@ export function NativeStatusCard({
           {/* 快捷互动区（K2：仅填入输入框，绝不自动发送） */}
           {card.actions.length > 0 && (
             <div className="pt-2.5 border-t border-tavern-border-soft space-y-2">
-              <div className="flex items-center gap-1.5 text-[11px] text-tavern-text-muted">
+              <div className="flex items-center gap-1.5 text-[0.6875rem] text-tavern-text-muted">
                 <Sparkles className="w-3 h-3 text-tavern-accent" />
                 <span>快捷行动（点击填入输入框）</span>
               </div>
@@ -218,7 +218,7 @@ export function NativeStatusCard({
               {card.title || '动态状态面板'}
             </span>
             {card.subtitle && (
-              <span className="text-[11px] text-tavern-text-muted truncate">
+              <span className="text-[0.6875rem] text-tavern-text-muted truncate">
                 {card.subtitle}
               </span>
             )}
@@ -277,7 +277,7 @@ export function PendingWidgetPill({ kind, chars }: { kind: 'status' | 'html'; ch
     >
       <Loader2 className="w-3.5 h-3.5 text-tavern-accent animate-spin shrink-0" />
       <span>{kind === 'status' ? '正在接收动态状态面板…' : '正在接收前端美化卡…'}</span>
-      <span className="text-[11px] opacity-70 tabular-nums">{chars} 字符</span>
+      <span className="text-[0.6875rem] opacity-70 tabular-nums">{chars} 字符</span>
     </div>
   )
 }

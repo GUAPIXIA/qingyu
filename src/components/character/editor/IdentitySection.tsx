@@ -200,7 +200,7 @@ export function IdentitySection(props: IdentitySectionProps) {
 
         {/* 分组：场景与绑定 */}
         <div className="flex items-center gap-2 pt-1">
-          <span className="text-[11px] font-semibold text-tavern-accent tracking-wider px-2 py-0.5 rounded-md bg-tavern-accent-soft">场景与绑定</span>
+          <span className="text-[0.6875rem] font-semibold text-tavern-accent tracking-wider px-2 py-0.5 rounded-md bg-tavern-accent-soft">场景与绑定</span>
           <div className="flex-1 h-px bg-tavern-border-soft" />
         </div>
 
@@ -263,7 +263,7 @@ export function IdentitySection(props: IdentitySectionProps) {
 
         {/* 分组：其他 */}
         <div className="flex items-center gap-2 pt-1">
-          <span className="text-[11px] font-semibold text-tavern-accent tracking-wider px-2 py-0.5 rounded-md bg-tavern-accent-soft">其他</span>
+          <span className="text-[0.6875rem] font-semibold text-tavern-accent tracking-wider px-2 py-0.5 rounded-md bg-tavern-accent-soft">其他</span>
           <div className="flex-1 h-px bg-tavern-border-soft" />
         </div>
 

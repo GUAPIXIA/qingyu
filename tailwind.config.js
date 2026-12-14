@@ -28,11 +28,15 @@ export default {
           danger: 'var(--tavern-danger)',
           success: 'var(--tavern-success)',
           warning: 'var(--tavern-warning)',
+          // 修复 M5：旁白专用语义色（替代散落的 indigo 硬编码）
+          narrator: 'var(--tavern-narrator)',
         },
       },
       fontFamily: {
         sans: ['"Noto Sans SC"', '"Microsoft YaHei"', 'sans-serif'],
-        display: ['"Cinzel"', 'serif'],
+        // 修复 H4：Cinzel 从未被加载（display 栈静默回退 serif），
+        // 改为与正文同族的无衬线栈，标题靠字重/字号区分层级。
+        display: ['"Noto Sans SC"', '"Microsoft YaHei"', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'monospace'],
       },
       animation: {

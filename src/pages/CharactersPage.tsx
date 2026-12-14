@@ -343,20 +343,20 @@ export function CharactersPage() {
       )}
 
       {importError && (
-        <div className="flex items-start gap-2 px-4 py-2 bg-tavern-danger/10 border-b border-tavern-danger/30 text-tavern-danger text-sm animate-fade-in">
+        <div className="flex items-start gap-2 px-4 py-2 bg-[color-mix(in_srgb,var(--tavern-danger)_10%,transparent)] border-b border-[color-mix(in_srgb,var(--tavern-danger)_30%,transparent)] text-tavern-danger text-sm animate-fade-in">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <span className="flex-1 whitespace-pre-line">{importError}</span>
-          <button onClick={() => useCharacterStore.setState({ importError: null })} className="p-0.5 hover:opacity-70">
+          <button onClick={() => useCharacterStore.setState({ importError: null })} aria-label="关闭导入错误" className="p-1 hover:opacity-70">
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
       {importNotice && (
-        <div className="flex items-center gap-2 px-4 py-2 bg-emerald-500/10 border-b border-emerald-500/30 text-emerald-600 text-sm animate-fade-in">
+        <div className="flex items-center gap-2 px-4 py-2 bg-[color-mix(in_srgb,var(--tavern-success)_10%,transparent)] border-b border-[color-mix(in_srgb,var(--tavern-success)_30%,transparent)] text-tavern-success text-sm animate-fade-in">
           <Sparkles className="w-4 h-4 shrink-0" />
           <span className="flex-1">{importNotice}</span>
-          <button onClick={() => useCharacterStore.setState({ importNotice: null })} className="p-0.5 hover:opacity-70">
+          <button onClick={() => useCharacterStore.setState({ importNotice: null })} aria-label="关闭导入提示" className="p-1 hover:opacity-70">
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -366,8 +366,8 @@ export function CharactersPage() {
         <div className={cn(
           "flex items-center gap-2 px-4 py-2 border-b text-sm animate-fade-in",
           batchResult.canceled || batchResult.failCount > 0
-            ? "bg-amber-500/10 border-amber-500/30 text-amber-600"
-            : "bg-emerald-500/10 border-emerald-500/30 text-emerald-600"
+            ? "bg-[color-mix(in_srgb,var(--tavern-warning)_10%,transparent)] border-[color-mix(in_srgb,var(--tavern-warning)_30%,transparent)] text-tavern-warning"
+            : "bg-[color-mix(in_srgb,var(--tavern-success)_10%,transparent)] border-[color-mix(in_srgb,var(--tavern-success)_30%,transparent)] text-tavern-success"
         )}>
           {batchResult.canceled || batchResult.failCount > 0 ? (
             <Info className="w-4 h-4 shrink-0" />
@@ -410,7 +410,7 @@ export function CharactersPage() {
               </span>
             )}
           </span>
-          <button onClick={() => setBatchResult(null)} className="p-0.5 hover:opacity-70">
+          <button onClick={() => setBatchResult(null)} aria-label="关闭批量导入结果" className="p-1 hover:opacity-70">
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -425,7 +425,7 @@ export function CharactersPage() {
               ) : importProgress.status === "error" ? (
                 <FileWarning className="w-4 h-4 text-tavern-danger" />
               ) : (
-                <CheckCircle className="w-4 h-4 text-emerald-500" />
+                <CheckCircle className="w-4 h-4 text-tavern-success" />
               )}
               <span className="text-tavern-text-soft">
                 {importProgress.total === 1 ? (
@@ -458,9 +458,10 @@ export function CharactersPage() {
               className="h-full rounded-full transition-all duration-300 ease-out"
               style={{
                 width: `${progressPercent}%`,
+                /* 修复 M5：进度条跟随主题 accent / 语义 danger，不再写死琥珀金 */
                 background: importProgress.status === "error"
-                  ? "linear-gradient(90deg, #ef4444, #f87171)"
-                  : "linear-gradient(90deg, #d4a574, #e8b88a)",
+                  ? "linear-gradient(90deg, var(--tavern-danger), color-mix(in srgb, var(--tavern-danger) 70%, white))"
+                  : "linear-gradient(90deg, var(--color-accent), color-mix(in srgb, var(--color-accent) 70%, white))",
               }}
             />
           </div>
@@ -520,6 +521,7 @@ export function CharactersPage() {
             <select
               value={sortKey}
               onChange={(e) => setSortKey(e.target.value as CharacterSortKey)}
+              aria-label="排序方式"
               className="h-[38px] rounded-lg border border-tavern-border bg-tavern-bg-soft px-3 text-xs font-medium text-tavern-text-soft outline-none transition-colors hover:bg-tavern-bg-hover focus:border-tavern-accent"
             >
               <option value="updatedAt">最近更新</option>
@@ -533,6 +535,7 @@ export function CharactersPage() {
               <button
                 key={size}
                 onClick={() => handleCardSizeChange(size)}
+                aria-pressed={cardSize === size}
                 className={cn(
                   "px-2.5 py-1 rounded-md text-xs font-medium transition-colors",
                   cardSize === size ? "bg-tavern-bg-card shadow-sm text-tavern-accent" : "text-tavern-text-muted hover:text-tavern-text"
@@ -548,6 +551,8 @@ export function CharactersPage() {
               onClick={() => setViewMode("grid")}
               className={cn("p-1.5 rounded-md transition-colors", viewMode === "grid" ? "bg-tavern-bg-card shadow-sm text-tavern-accent" : "text-tavern-text-muted hover:text-tavern-text")}
               title="网格视图"
+              aria-label="网格视图"
+              aria-pressed={viewMode === "grid"}
             >
               <Grid3X3 className="w-4 h-4" />
             </button>
@@ -555,6 +560,8 @@ export function CharactersPage() {
               onClick={() => setViewMode("list")}
               className={cn("p-1.5 rounded-md transition-colors", viewMode === "list" ? "bg-tavern-bg-card shadow-sm text-tavern-accent" : "text-tavern-text-muted hover:text-tavern-text")}
               title="列表视图"
+              aria-label="列表视图"
+              aria-pressed={viewMode === "list"}
             >
               <List className="w-4 h-4" />
             </button>
@@ -688,7 +695,7 @@ export function CharactersPage() {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-medium truncate">{s.name}</span>
-                  <span className="text-[11px] px-1.5 py-0.5 rounded bg-tavern-accent-soft text-tavern-accent shrink-0">
+                  <span className="text-[0.6875rem] px-1.5 py-0.5 rounded bg-tavern-accent-soft text-tavern-accent shrink-0">
                     匹配度 {s.score}
                   </span>
                 </div>

@@ -73,7 +73,7 @@ export function LorebookHealthReportModal({ report, onLocate, onClose }: {
                 {items.map((item, index) => (
                   <div key={`${item.entryId ?? 'book'}-${index}`} className="text-xs space-y-0.5">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className={cn('rounded px-1.5 py-0.5 text-[10px] shrink-0', KIND_STYLES[item.kind])}>
+                      <span className={cn('rounded px-1.5 py-0.5 text-[0.625rem] shrink-0', KIND_STYLES[item.kind])}>
                         {LOREBOOK_HEALTH_KIND_LABELS[item.kind]}
                       </span>
                       {/* UEX-P2 补3：条目名/触发词优先展示，裸 entryId 兜底 */}
@@ -91,7 +91,7 @@ export function LorebookHealthReportModal({ report, onLocate, onClose }: {
                           {onLocate && (
                             <button
                               type="button"
-                              className="btn-ghost px-1.5 py-0.5 text-[11px] text-tavern-accent shrink-0"
+                              className="btn-ghost px-1.5 py-0.5 text-[0.6875rem] text-tavern-accent shrink-0"
                               onClick={() => onLocate(item.entryId!, item.bookId)}
                             >
                               定位/编辑

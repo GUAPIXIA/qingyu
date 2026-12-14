@@ -71,7 +71,7 @@ export function NarrativeModeSwitcher({ characterId, isStreaming }: NarrativeMod
               title={`${option.label}：${option.description}${isStreaming ? '（回复生成完成后可切换）' : ''}`}
               onClick={() => void changeMode(option.value)}
               className={cn(
-                'flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-all',
+                'flex h-7 items-center gap-1 rounded-md px-2 text-[0.6875rem] font-medium transition-all',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--color-accent)_50%,transparent)]',
                 'disabled:cursor-not-allowed disabled:opacity-50',
                 selected
@@ -90,7 +90,7 @@ export function NarrativeModeSwitcher({ characterId, isStreaming }: NarrativeMod
           role="status"
           aria-live="polite"
           className={cn(
-            'absolute left-1/2 top-full z-50 mt-2 -translate-x-1/2 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-[10px] shadow-lg',
+            'absolute left-1/2 top-full z-50 mt-2 -translate-x-1/2 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-[0.625rem] shadow-lg',
             notice.success
               ? 'border-tavern-accent/25 bg-tavern-bg-card text-tavern-text-soft'
               : 'border-tavern-danger/30 bg-tavern-bg-card text-tavern-danger',

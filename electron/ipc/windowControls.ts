@@ -1,4 +1,5 @@
 import type { BrowserWindow, IpcMain } from 'electron'
+import { saveWindowTheme } from '../features/windowState'
 
 /**
  * 自定义标题栏（无边框窗口）的窗口控制 IPC（2026-10-21）。
@@ -18,6 +19,8 @@ export const WINDOW_CONTROL_CHANNELS = {
   isMaximized: 'window:is-maximized',
   /** 主进程 → 渲染进程：窗口最大化/全屏状态广播 */
   state: 'window:state',
+  /** 修复 M11：渲染层上报解析后的明暗主题（持久化供启动背景色） */
+  setTheme: 'window:set-theme',
 } as const
 
 export interface WindowControlState {
@@ -50,6 +53,10 @@ export function registerWindowControlsIPC(ipcMain: IpcMain, getWindow: () => Bro
     const target = win()
     if (!target) return false
     return target.isMaximized()
+  })
+
+  ipcMain.handle(WINDOW_CONTROL_CHANNELS.setTheme, (_event, theme: unknown) => {
+    if (theme === 'light' || theme === 'dark') saveWindowTheme(theme)
   })
 }
 

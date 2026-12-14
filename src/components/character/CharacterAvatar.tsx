@@ -15,8 +15,8 @@ interface CharacterAvatarProps {
 }
 
 const sizeClasses = {
-  xs: 'w-5 h-5 text-[10px]',
-  sm: 'w-6 h-6 text-[10px]',
+  xs: 'w-5 h-5 text-[0.625rem]',
+  sm: 'w-6 h-6 text-[0.625rem]',
   md: 'w-8 h-8 text-sm',
   lg: 'w-12 h-12 text-lg',
 }

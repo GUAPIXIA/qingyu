@@ -53,7 +53,7 @@ function SourceCard({
             {statusText}
           </span>
         </span>
-        <span className="mt-0.5 block text-[11px] text-tavern-text-muted/80">
+        <span className="mt-0.5 block text-[0.6875rem] text-tavern-text-muted/80">
           {interactive ? hint : result?.status === 'error' ? '版本获取失败' : '等待检查结果'}
         </span>
       </span>
@@ -191,7 +191,7 @@ export function UpdaterSection() {
         </div>
 
         {/* UEX-P1-23：自动安装行为告知（autoInstallOnAppQuit = true 保持产品行为） */}
-        <p className="text-[11px] text-tavern-text-muted">更新下载完成后，退出应用时将自动安装更新。</p>
+        <p className="text-[0.6875rem] text-tavern-text-muted">更新下载完成后，退出应用时将自动安装更新。</p>
 
         {/* UEX-P1-23：重启安装确认（统一 ConfirmDialog，写明将关闭应用并安装更新） */}
         <ConfirmDialog

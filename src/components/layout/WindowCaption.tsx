@@ -6,6 +6,7 @@ import appIcon from '../../assets/app-icon.png'
 import { getWindowControls } from '../../lib/windowControls'
 import { switchThemeWithTransition } from '../../lib/themeTransition'
 import { useSettingsStore } from '../../store/useSettingsStore'
+import { pushToast } from '../../store/useToastStore'
 
 /**
  * 无边框窗口的自绘顶部标题栏（30px）。
@@ -89,6 +90,16 @@ export function WindowCaption() {
               applyState: () => updateSettings({ theme: nextTheme }),
               event,
             })
+            // 修复 M11：一键切换会静默退出「跟随系统」——明确告知并提供恢复动作
+            if (currentTheme === 'system') {
+              pushToast({
+                variant: 'info',
+                title: nextTheme === 'dark' ? '已切换为深色模式' : '已切换为浅色模式',
+                description: '外观不再跟随系统设置。',
+                requestId: 'theme-manual',
+                action: { label: '恢复跟随系统', onClick: () => updateSettings({ theme: 'system' }) },
+              })
+            }
           }}
         >
           <MorphingIcon icon={isDark ? Sun : Moon} />

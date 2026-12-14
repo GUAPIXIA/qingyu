@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useId } from 'react'
 import { X } from 'lucide-react'
 import { cn } from '../../lib/utils'
+import { useOverlayRegistration } from '../../lib/overlayRegistry'
 
 interface ModalProps {
   open: boolean
@@ -23,6 +24,12 @@ interface ModalProps {
   dismissible?: boolean
 }
 
+/**
+ * 修复 M2：模态栈。嵌套弹窗（如 Modal 之上再弹全局确认）时，
+ * 只有栈顶 Modal 响应 Esc/Tab/Enter，避免一次按键同时关掉两层。
+ */
+const modalStack: symbol[] = []
+
 export function Modal({
   open,
   onClose,
@@ -43,6 +50,8 @@ export function Modal({
   const titleId = useId()
   const onCloseRef = useRef(onClose)
   const dismissibleRef = useRef(dismissible)
+  // 修复 M13：显式登记弹层，全局 Esc 不再依赖 CSS 类查询
+  useOverlayRegistration(open)
   useEffect(() => {
     onCloseRef.current = onClose
     dismissibleRef.current = dismissible
@@ -56,22 +65,38 @@ export function Modal({
   useEffect(() => {
     if (!open) return
     prevFocusRef.current = document.activeElement as HTMLElement | null
-    // 初始焦点：优先关闭按钮，否则首个可聚焦元素
+    const stackToken = Symbol('modal')
+    modalStack.push(stackToken)
+    const isTopmost = () => modalStack[modalStack.length - 1] === stackToken
+    // 修复 M2：初始焦点策略 —— 表单首个输入控件 → 默认按钮（data-modal-primary）
+    // → 关闭按钮 → 首个可聚焦元素。破坏性确认由 ConfirmDialog 把默认标记放在「取消」，
+    // 避免 Enter 直接触发删除（buttons.md › Role）。
     const timer = setTimeout(() => {
       const dialog = dialogRef.current
       if (!dialog) return
+      const firstField = dialog.querySelector<HTMLElement>(
+        'input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled])'
+      )
+      const primary = dialog.querySelector<HTMLElement>('[data-modal-primary]:not([disabled])')
       const closeBtn = dialog.querySelector<HTMLButtonElement>('[data-modal-close]')
-      if (closeBtn) closeBtn.focus()
-      else {
-        const focusable = dialog.querySelector<HTMLElement>(
-          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        )
-        focusable?.focus()
-      }
+      const target = firstField ?? primary ?? closeBtn ?? dialog.querySelector<HTMLElement>(
+        'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+      )
+      target?.focus()
     }, 0)
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (!isTopmost()) return
       if (e.key === 'Escape') { e.preventDefault(); requestClose(); return }
+      // 修复 M2：Enter 激活默认按钮（焦点在输入框时也可确认；按钮/链接/多行文本交给原生行为）
+      if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const t = e.target as HTMLElement
+        const tag = t.tagName
+        if (tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || tag === 'A' || t.isContentEditable) return
+        const primary = dialogRef.current?.querySelector<HTMLElement>('[data-modal-primary]:not([disabled])')
+        if (primary) { e.preventDefault(); primary.click() }
+        return
+      }
       if (e.key !== 'Tab') return
       const dialog = dialogRef.current
       if (!dialog) return
@@ -90,6 +115,8 @@ export function Modal({
     return () => {
       clearTimeout(timer)
       window.removeEventListener('keydown', handleKeyDown)
+      const idx = modalStack.indexOf(stackToken)
+      if (idx >= 0) modalStack.splice(idx, 1)
       document.body.style.overflow = prevOverflow
       // 焦点恢复
       prevFocusRef.current?.focus?.()

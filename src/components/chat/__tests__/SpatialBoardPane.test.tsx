@@ -23,6 +23,13 @@ const pkg = {
   version: { worldId: 'world-1', runtimeId: 'single_session-1', bindingEpoch: 'epoch', runtimeRevision: 0, worldFingerprint: 'a'.repeat(64) },
 }
 
+/** flush 由组件在异步回调中发出；fireEvent/act 后同步取 mock.calls 会竞态，改为等待式取首条 flush。
+ *  waitFor 默认 1s 在慢机/高负载下偶发不够（本仓库 testTimeout 已因同类原因放宽到 15s），这里给 5s。 */
+async function nextFlush(post: { mock: { calls: any[][] } }) {
+  await waitFor(() => expect(post.mock.calls.some(([data]) => data.type === 'qingyu:spatial:flush')).toBe(true), { timeout: 5000 })
+  return post.mock.calls.find(([data]) => data.type === 'qingyu:spatial:flush')![0]
+}
+
 describe('SpatialBoardPane 群聊', () => {
   const groupPackage = { ...pkg, runtime: { runtimeId: 'group_runtime' }, version: { ...pkg.version, runtimeId: 'group_runtime' }, activeActorIds: ['actor-a'] }
   beforeEach(() => {
@@ -81,14 +88,14 @@ describe('SpatialBoardPane 群聊', () => {
     let switched!: Promise<void>
     act(() => { switched = useGroupChatStore.getState().switchSession('group-1', 'session-2') })
     expect(useGroupChatStore.getState().currentSessionId).toBe('session-1')
-    const flush = post.mock.calls.find(([data]) => data.type === 'qingyu:spatial:flush')![0]
+    const flush = await nextFlush(post)
     fireEvent(window, new MessageEvent('message', { source: frame.contentWindow, origin: window.location.origin, data: { type: 'qingyu:spatial:flush-error', requestId: flush.requestId, message: '需要核对冲突' } }))
     await act(async () => { await switched })
     expect(useGroupChatStore.getState().currentSessionId).toBe('session-1')
     expect(screen.getByRole('alert').textContent).toContain('需要核对冲突')
     post.mockClear()
     act(() => { switched = useGroupChatStore.getState().switchSession('group-1', 'session-2') })
-    const retry = post.mock.calls.find(([data]) => data.type === 'qingyu:spatial:flush')![0]
+    const retry = await nextFlush(post)
     fireEvent(window, new MessageEvent('message', { source: frame.contentWindow, origin: window.location.origin, data: { type: 'qingyu:spatial:flushed', requestId: retry.requestId } }))
     await act(async () => { await switched })
     expect(useGroupChatStore.getState().currentSessionId).toBe('session-2')
@@ -135,7 +142,7 @@ describe('SpatialBoardPane', () => {
     expect(screen.queryByRole('switch', { name: '启用空间画布' })).toBeNull()
     fireEvent(window, new MessageEvent('message', { source: frame.contentWindow, origin: window.location.origin,
       data: { type: 'qingyu:spatial:set-enabled', enabled: false } }))
-    const flush = post.mock.calls.find(([data]) => data.type === 'qingyu:spatial:flush')![0]
+    const flush = await nextFlush(post)
     expect(window.api.settings.save).not.toHaveBeenCalled()
     expect(screen.getByTitle('当前会话空间画板')).toBeInTheDocument()
     fireEvent(window, new MessageEvent('message', { source: frame.contentWindow, origin: window.location.origin, data: { type: 'qingyu:spatial:flushed', requestId: flush.requestId } }))
@@ -155,7 +162,7 @@ describe('SpatialBoardPane', () => {
     const post = vi.spyOn(frame.contentWindow!, 'postMessage')
     fireEvent(window, new MessageEvent('message', { source: frame.contentWindow, origin: window.location.origin,
       data: { type: 'qingyu:spatial:set-enabled', enabled: false } }))
-    const flush = post.mock.calls.find(([data]) => data.type === 'qingyu:spatial:flush')![0]
+    const flush = await nextFlush(post)
     fireEvent(window, new MessageEvent('message', { source: frame.contentWindow, origin: window.location.origin, data: { type: 'qingyu:spatial:flush-error', requestId: flush.requestId, message: '画布尚未保存' } }))
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('画布尚未保存'))
     expect(useChatStore.getState().sessions[0].spatialBoardEnabled).not.toBe(false)
@@ -305,7 +312,7 @@ describe('SpatialBoardPane', () => {
     const post = vi.spyOn(frame.contentWindow!, 'postMessage')
     fireEvent(window, new MessageEvent('message', { source: frame.contentWindow, origin: window.location.origin,
       data: { type: 'qingyu:spatial:commands', request: { commitId: 'conflict' } } }))
-    expect(await screen.findByText('画板已更新')).toBeTruthy()
+        expect(await screen.findByText('画板已更新', {}, { timeout: 5000 })).toBeTruthy()
     expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'qingyu:spatial:commit-result', commitId: 'conflict',
       result: expect.objectContaining({ ok: false }) }), '*')
     expect(window.api.spatial.applyEditorBatch).toHaveBeenCalledTimes(1)
@@ -337,7 +344,7 @@ describe('SpatialBoardPane', () => {
     const frame = await screen.findByTitle('当前会话空间画板') as HTMLIFrameElement
     fireEvent(window, new MessageEvent('message', { source: frame.contentWindow, origin: window.location.origin,
       data: { type: 'qingyu:spatial:save', ...pkg } }))
-    expect(await screen.findByText('画板保存协议已更新，请重新打开画板')).toBeTruthy()
+        expect(await screen.findByText('画板保存协议已更新，请重新打开画板', {}, { timeout: 5000 })).toBeTruthy()
     expect(window.api.spatial.applyEditorBatch).not.toHaveBeenCalled()
   })
 
@@ -352,14 +359,14 @@ describe('SpatialBoardPane', () => {
     let switched!: Promise<void>
     act(() => { switched = useChatStore.getState().switchSession('session-2', character) })
     expect(useChatStore.getState().currentSessionId).toBe('session-1')
-    const first = post.mock.calls.find(([data]) => data.type === 'qingyu:spatial:flush')![0]
+    const first = await nextFlush(post)
     send({ type: 'qingyu:spatial:flush-error', requestId: first.requestId, message: '需要核对冲突' })
     await act(async () => { await switched })
     expect(useChatStore.getState().currentSessionId).toBe('session-1')
     expect(screen.getByRole('alert').textContent).toContain('需要核对冲突')
     post.mockClear()
     act(() => { switched = useChatStore.getState().switchSession('session-2', character) })
-    const second = post.mock.calls.find(([data]) => data.type === 'qingyu:spatial:flush')![0]
+    const second = await nextFlush(post)
     send({ type: 'qingyu:spatial:flushed', requestId: second.requestId })
     await act(async () => { await switched })
     expect(useChatStore.getState().currentSessionId).toBe('session-2')

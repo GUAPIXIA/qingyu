@@ -231,12 +231,46 @@ describe('MessageBubble', () => {
       const { getByText, queryByText } = render(
         <MessageBubble message={msg} character={createCharacter()} isLast={false} />
       )
-      expect(getByText('💭 内心想法')).toBeTruthy()
+      expect(getByText('内心想法')).toBeTruthy()
       // 默认折叠：内容不可见
       expect(queryByText('内心独白')).toBeNull()
       // 展开
-      fireEvent.click(getByText('💭 内心想法'))
+      fireEvent.click(getByText('内心想法'))
       expect(getByText('内心独白')).toBeTruthy()
+    })
+
+    it('只有内心想法而没有正文时不把思考内容泄漏到正文区且可收起', () => {
+      useSettingsStore.setState((state) => ({
+        settings: { ...state.settings, autoExpandThought: true },
+      }))
+      const msg = createMessage({ content: '<thought>尚未生成正文的内心想法</thought>' })
+      const { container, getAllByText } = render(
+        <MessageBubble message={msg} character={createCharacter()} isLast={false} />
+      )
+
+      // 展开时思考内容只出现在折叠区一次，不会在正文区重复渲染
+      expect(getAllByText('尚未生成正文的内心想法')).toHaveLength(1)
+      expect(container.textContent).toContain('内容已在"内心想法"中展开')
+
+      const collapseButton = container.querySelector('[aria-label="收起思考内容"]') as HTMLButtonElement
+      expect(collapseButton).toBeTruthy()
+      fireEvent.click(collapseButton)
+
+      expect(container.querySelector('[aria-label="展开思考内容"]')).toBeTruthy()
+      expect(container.textContent).not.toContain('尚未生成正文的内心想法')
+    })
+
+    it('流式仅输出 thought 阶段不泄漏正文且不显示空消息占位', () => {
+      useChatStore.setState({ isStreaming: true })
+      const msg = createMessage({ content: '<thought>流式思考中...' })
+      const { container } = render(
+        <MessageBubble message={msg} character={createCharacter()} isLast={true} />
+      )
+
+      expect(container.textContent).toContain('内心想法')
+      expect(container.textContent).not.toContain('流式思考中...')
+      expect(container.textContent).not.toContain('内容已在"内心想法"中展开')
+      expect(container.textContent).not.toContain('（空消息）')
     })
   })
 
@@ -275,7 +309,7 @@ describe('MessageBubble', () => {
         <MessageBubble message={msg} character={createCharacter()} isLast={false} />
       )
 
-      fireEvent.contextMenu(getByRole('img', { name: '生成图片 1' }), { clientX: 120, clientY: 80 })
+      fireEvent.contextMenu(getByRole('button', { name: /放大查看生成图片 1/ }), { clientX: 120, clientY: 80 })
       fireEvent.click(getByRole('menuitem', { name: '查看生图提示词' }))
 
       expect(getByRole('dialog', { name: '生图提示词' })).toBeTruthy()
@@ -298,7 +332,7 @@ describe('MessageBubble', () => {
         <MessageBubble message={msg} character={createCharacter()} isLast={false} />
       )
 
-      fireEvent.contextMenu(getAllByRole('img')[0], { clientX: 120, clientY: 80 })
+      fireEvent.contextMenu(getAllByRole('button', { name: /放大查看生成图片/ })[0], { clientX: 120, clientY: 80 })
       fireEvent.click(getByRole('menuitem', { name: '重新生成图片' }))
 
       expect(window.api.imageGen.generate).toHaveBeenCalledWith('cinematic portrait, warm rim light')
@@ -323,7 +357,7 @@ describe('MessageBubble', () => {
         <MessageBubble message={msg} character={createCharacter()} isLast={false} />
       )
 
-      fireEvent.contextMenu(getAllByRole('img')[0], { clientX: 120, clientY: 80 })
+      fireEvent.contextMenu(getAllByRole('button', { name: /放大查看生成图片/ })[0], { clientX: 120, clientY: 80 })
       fireEvent.click(getByRole('menuitem', { name: '删除图片' }))
 
       await waitFor(() => {
@@ -345,7 +379,7 @@ describe('MessageBubble', () => {
         <MessageBubble message={msg} character={character} isLast={false} />
       )
 
-      fireEvent.contextMenu(getByRole('img', { name: '生成图片 1' }), { clientX: 120, clientY: 80 })
+      fireEvent.contextMenu(getByRole('button', { name: /放大查看生成图片 1/ }), { clientX: 120, clientY: 80 })
       fireEvent.click(getByRole('menuitem', { name: '删除图片' }))
 
       await waitFor(() => {

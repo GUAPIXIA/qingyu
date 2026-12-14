@@ -59,21 +59,24 @@ export function SectionCard({
 
   return (
     <section className="card overflow-hidden">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={toggleOpen}
-        className="w-full flex items-center justify-between px-4 py-3 hover:bg-tavern-bg-hover transition-colors"
-      >
-        <div className="flex items-center gap-2">
-          <span className="text-tavern-accent">{icon}</span>
-          <h2 className="font-display text-base font-semibold">{title}</h2>
-        </div>
-        <MorphingIcon
-          icon={open ? ChevronUp : ChevronDown}
-          className="w-4 h-4 text-tavern-text-muted"
-        />
-      </button>
+      {/* 修复 L8：heading 在 button 之外，保留读屏标题层级；button 承担展开/折叠 */}
+      <h2 className="font-display text-base font-semibold">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={toggleOpen}
+          className="w-full flex items-center justify-between px-4 py-3 hover:bg-tavern-bg-hover transition-colors"
+        >
+          <span className="flex items-center gap-2">
+            <span className="text-tavern-accent">{icon}</span>
+            {title}
+          </span>
+          <MorphingIcon
+            icon={open ? ChevronUp : ChevronDown}
+            className="w-4 h-4 text-tavern-text-muted"
+          />
+        </button>
+      </h2>
       {open && <div className="px-4 pb-4 pt-1 border-t border-tavern-border-soft">{children}</div>}
     </section>
   )
@@ -100,14 +103,15 @@ export function Toggle({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        'toggle-track relative inline-flex h-5 w-9 shrink-0 items-center rounded-full disabled:cursor-not-allowed disabled:opacity-50',
+        // 修复 L3：命中区从 20×36 提升到 28×44（accessibility.md › Mobility 默认 28pt）
+        'toggle-track relative inline-flex h-7 w-11 shrink-0 items-center rounded-full disabled:cursor-not-allowed disabled:opacity-50',
         checked ? 'bg-tavern-accent' : 'bg-tavern-bg-hover'
       )}
     >
       <span
         className={cn(
-          'toggle-thumb inline-block h-4 w-4 transform rounded-full bg-white shadow',
-          checked ? 'translate-x-4' : 'translate-x-0.5'
+          'toggle-thumb inline-block h-5 w-5 transform rounded-full bg-white shadow',
+          checked ? 'translate-x-[1.375rem]' : 'translate-x-0.5'
         )}
       />
     </button>

@@ -96,7 +96,7 @@ export function AppearanceSection(props: AppearanceSectionProps) {
                               <div className="text-sm font-medium text-tavern-text truncate">
                                 {font.name}
                               </div>
-                              <div className="text-[10px] text-tavern-text-muted">
+                              <div className="text-[0.625rem] text-tavern-text-muted">
                                 {font.format.toUpperCase()} · {(font.size / 1024).toFixed(0)}KB
                               </div>
                             </div>
@@ -104,13 +104,13 @@ export function AppearanceSection(props: AppearanceSectionProps) {
                               {!active && (
                                 <button
                                   onClick={() => handleApplyCustomFont(font)}
-                                  className="px-2 py-0.5 text-[10px] rounded bg-tavern-accent-soft text-tavern-accent hover:bg-tavern-accent/20 transition-colors"
+                                  className="px-2 py-0.5 text-[0.625rem] rounded bg-tavern-accent-soft text-tavern-accent hover:bg-tavern-accent/20 transition-colors"
                                 >
                                   应用
                                 </button>
                               )}
                               {active && (
-                                <span className="text-[10px] text-tavern-accent flex items-center gap-0.5">
+                                <span className="text-[0.625rem] text-tavern-accent flex items-center gap-0.5">
                                   <Check className="w-3 h-3" />使用中
                                 </span>
                               )}
@@ -208,6 +208,8 @@ export function AppearanceSection(props: AppearanceSectionProps) {
                     step="1"
                     value={settings.fontSizeCustom || 16}
                     onChange={(e) => updateSettings({ fontSizeCustom: Number(e.target.value) })}
+                    aria-label="自定义字号"
+                    aria-valuetext={`${settings.fontSizeCustom || 16}px`}
                     className="flex-1"
                   />
                   <span className="text-xs text-tavern-text-muted">26</span>
@@ -233,25 +235,28 @@ export function AppearanceSection(props: AppearanceSectionProps) {
 
               {/* 消息宽度 */}
               <div>
-                <label className="label">
+                <label className="label" htmlFor="appearance-message-width">
                   <span className="inline-flex items-center gap-1.5">
                     <Maximize2 className="w-3.5 h-3.5" />消息宽度
                   </span>
                   <span className="text-xs text-tavern-text-muted ml-2">{settings.messageWidth ?? 768}px</span>
                 </label>
                 <input
+                  id="appearance-message-width"
                   type="range"
                   min={MIN_MESSAGE_WIDTH}
                   max={MAX_MESSAGE_WIDTH}
                   step="8"
                   value={settings.messageWidth ?? 768}
                   onChange={(e) => updateSettings({ messageWidth: Number(e.target.value) })}
+                  aria-valuetext={`${settings.messageWidth ?? 768}px`}
                   className="mt-1.5 w-full"
                 />
                 <div className="flex gap-2 mt-1.5">
                   {[480, 768, 1024].map(v => (
                     <button
                       key={v}
+                      aria-pressed={(settings.messageWidth ?? 768) === v}
                       className={cn(
                         'px-2.5 py-0.5 text-xs rounded border transition-colors',
                         (settings.messageWidth ?? 768) === v
@@ -268,25 +273,28 @@ export function AppearanceSection(props: AppearanceSectionProps) {
 
               {/* 消息间距 */}
               <div>
-                <label className="label">
+                <label className="label" htmlFor="appearance-message-spacing">
                   <span className="inline-flex items-center gap-1.5">
                     <AlignJustify className="w-3.5 h-3.5" />消息间距
                   </span>
                   <span className="text-xs text-tavern-text-muted ml-2">{settings.messageSpacing}px</span>
                 </label>
                 <input
+                  id="appearance-message-spacing"
                   type="range"
                   min="4"
                   max="60"
                   step="2"
                   value={settings.messageSpacing}
                   onChange={(e) => updateSettings({ messageSpacing: Number(e.target.value) })}
+                  aria-valuetext={`${settings.messageSpacing}px`}
                   className="mt-1.5 w-full"
                 />
                 <div className="flex gap-2 mt-1.5">
                   {[8, 20, 36].map(v => (
                     <button
                       key={v}
+                      aria-pressed={settings.messageSpacing === v}
                       className={cn(
                         'px-2.5 py-0.5 text-xs rounded border transition-colors',
                         settings.messageSpacing === v
@@ -305,11 +313,11 @@ export function AppearanceSection(props: AppearanceSectionProps) {
               <div className="rounded-lg border border-tavern-border-soft bg-tavern-bg overflow-hidden">
                 <div className="flex items-center justify-between px-3 py-1.5 bg-tavern-bg-hover border-b border-tavern-border-soft">
                   <p className="text-xs text-tavern-text-muted font-medium">气泡预览</p>
-                  <span className="text-[10px] text-tavern-text-muted/70">
+                  <span className="text-[0.625rem] text-tavern-text-muted">
                     宽度 {(settings.messageWidth ?? 768)}px · 间距 {settings.messageSpacing}px
                   </span>
                 </div>
-                <div className="p-3 bg-[var(--color-bg)]/40">
+                <div className="p-3 bg-tavern-bg-soft">
                   {/* 消息宽度：按完整可选范围映射为容器百分比，滑杆变化直观可见 */}
                   {(() => {
                     const w = Math.min(Math.max(settings.messageWidth ?? 768, MIN_MESSAGE_WIDTH), MAX_MESSAGE_WIDTH)
@@ -319,15 +327,17 @@ export function AppearanceSection(props: AppearanceSectionProps) {
                     const bubbleRadius = bubbleStyle === 'round' ? 'rounded-2xl'
                       : bubbleStyle === 'sharp' ? 'rounded-sm'
                       : 'rounded-lg'
+                    // 修复「预览失真」：与 MessageBubble 真实气泡同一套 token，
+                    // 不再写死 amber/slate（此前预览与实际渲染不一致）
                     const aiBubble = cn(
                       'msg-bubble px-4 py-2 text-sm shadow-sm',
                       bubbleRadius,
-                      'bg-tavern-bg-card border border-tavern-border rounded-bl-sm text-slate-900 dark:text-slate-100'
+                      'bg-tavern-bg-card border border-tavern-border rounded-bl-sm text-tavern-text'
                     )
                     const userBubble = cn(
                       'msg-bubble px-4 py-2 text-sm shadow-md',
                       bubbleRadius,
-                      'bg-gradient-to-bl from-amber-100 to-orange-50 border border-amber-200/60 rounded-br-sm text-amber-950 dark:from-amber-900/70 dark:to-orange-900/70 dark:border-amber-700/60 dark:text-amber-50'
+                      'bg-gradient-to-bl from-[var(--bubble-user-bg-from)] to-[var(--bubble-user-bg-to)] border border-[var(--bubble-user-border)] rounded-br-sm text-[var(--bubble-user-text)]'
                     )
                     return (
                       <div className="space-y-0">

@@ -78,7 +78,9 @@ export function AnnouncementsPage() {
                   {selectedAnnouncement.createdAt.slice(0, 10)}
                 </span>
               </div>
-              <div className="prose prose-sm prose-invert max-w-none select-text">
+              {/* 修复 H5：prose 系列类从未安装 @tailwindcss/typography（死类），
+                  复用聊天消息同源的 .markdown-body 排版 */}
+              <div className="markdown-body max-w-none select-text">
                 {/* 安全修复：移除 rehypeRaw。公告内容来自服务器，含不可信 HTML 时
                     原始 HTML 会被渲染执行（存储型 XSS）。不渲染 HTML，仅支持 GFM */}
                 {selectedAnnouncement.content ? (
@@ -213,7 +215,7 @@ export function AnnouncementsPage() {
                         </p>
                       )}
                     </div>
-                    <span className="text-[11px] text-tavern-text-muted shrink-0 mt-0.5">
+                    <span className="text-[0.6875rem] text-tavern-text-muted shrink-0 mt-0.5">
                       {a.createdAt.slice(0, 10)}
                     </span>
                   </div>

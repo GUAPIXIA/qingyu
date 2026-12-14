@@ -70,7 +70,7 @@ function AiInputPanel({ targetLabel, generating, onCancel, onGenerate }: AiInput
         className="textarea min-h-[70px] resize-y text-xs"
       />
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] text-tavern-text-muted">Ctrl+Enter 快速生成 · 留空则 AI 自主创作</span>
+        <span className="text-[0.6875rem] text-tavern-text-muted">Ctrl+Enter 快速生成 · 留空则 AI 自主创作</span>
         <div className="flex gap-2">
           <button type="button" className="btn-secondary text-xs" onClick={onCancel}>
             取消
@@ -123,7 +123,7 @@ function GenerationPreviewCard({ target, label, actionHint }: GenerationPreviewC
       <pre className="max-h-36 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-tavern-border-soft bg-tavern-bg-card p-2 font-mono text-xs text-tavern-text-soft">
         {pending.content}
       </pre>
-      <div className="text-[11px] text-tavern-text-muted">{actionHint}</div>
+      <div className="text-[0.6875rem] text-tavern-text-muted">{actionHint}</div>
       <div className="flex items-center justify-end gap-2">
         <button type="button" className="btn-secondary text-xs" onClick={() => applyGenerated('discard')}>
           放弃

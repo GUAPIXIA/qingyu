@@ -644,12 +644,14 @@ export function ApiPage() {
                       </div>
 
                       <div>
-                        <label className="label">协议类型</label>
-                        <div className="flex flex-wrap gap-1.5">
+                        {/* 修复 M9：按钮组用 group 语义 + aria-pressed，label 不再悬空 */}
+                        <span className="label" id="edit-provider-label">协议类型</span>
+                        <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="edit-provider-label">
                           {PROVIDERS.map((pr) => (
                             <button
                               key={pr}
                               onClick={() => setEditForm((f) => ({ ...f, provider: pr }))}
+                              aria-pressed={editForm.provider === pr}
                               className={cn(
                                 'px-2.5 py-1 rounded text-xs border transition-colors',
                                 editForm.provider === pr
@@ -676,7 +678,7 @@ export function ApiPage() {
                               className={cn(
                                 'px-2 py-0.5 rounded text-xs border transition-colors',
                                 editForm.baseUrl === QUICK_PRESETS[key].baseUrl
-                                  ? 'border-tavern-accent/50 bg-tavern-accent-soft text-tavern-accent'
+                                  ? 'border-[color-mix(in_srgb,var(--tavern-accent)_50%,transparent)] bg-tavern-accent-soft text-tavern-accent'
                                   : 'border-tavern-border-soft hover:border-tavern-border text-tavern-text-soft bg-tavern-bg-soft'
                               )}
                             >
@@ -688,8 +690,9 @@ export function ApiPage() {
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="label">Base URL</label>
+                          <label className="label" htmlFor="edit-base-url">Base URL</label>
                           <input
+                            id="edit-base-url"
                             type="text"
                             className="input text-xs font-mono"
                             value={editForm.baseUrl}
@@ -697,9 +700,10 @@ export function ApiPage() {
                           />
                         </div>
                         <div>
-                          <label className="label">{PROVIDER_INFO[editForm.provider].keyLabel}</label>
+                          <label className="label" htmlFor="edit-api-key">{PROVIDER_INFO[editForm.provider].keyLabel}</label>
                           <div className="relative">
                             <input
+                              id="edit-api-key"
                               type={showKey ? 'text' : 'password'}
                               className="input text-xs pr-10"
                               value={editForm.apiKey}
@@ -711,7 +715,9 @@ export function ApiPage() {
                             <button
                               type="button"
                               onClick={() => setShowKey((v) => !v)}
-                              className="absolute right-2 top-1/2 -translate-y-1/2 text-tavern-text-muted hover:text-tavern-text"
+                              aria-label={showKey ? '隐藏密钥' : '显示密钥'}
+                              aria-pressed={showKey}
+                              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-tavern-text-muted hover:text-tavern-text"
                             >
                               <MorphingIcon icon={showKey ? EyeOff : Eye} className="w-3.5 h-3.5" />
                             </button>
@@ -720,8 +726,9 @@ export function ApiPage() {
                       </div>
 
                       <div>
-                        <label className="label">模型名称</label>
+                        <label className="label" htmlFor="edit-model">模型名称</label>
                         <input
+                          id="edit-model"
                           type="text"
                           className="input text-sm"
                           value={editForm.model}
@@ -731,8 +738,9 @@ export function ApiPage() {
                       </div>
 
                       <div>
-                        <label className="label">上下文长度 (Token)</label>
+                        <label className="label" htmlFor="edit-context">上下文长度 (Token)</label>
                         <input
+                          id="edit-context"
                           type="text"
                           className="input text-sm"
                           value={contextRawInput || formatContextLength(editForm.maxContext)}
@@ -846,12 +854,14 @@ export function ApiPage() {
                     </div>
 
                     <div>
-                      <label className="label">协议类型</label>
-                      <div className="flex flex-wrap gap-1.5">
+                      {/* 修复 M9：按钮组用 group 语义 + aria-pressed，label 不再悬空 */}
+                      <span className="label" id="add-provider-label">协议类型</span>
+                      <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="add-provider-label">
                         {PROVIDERS.map((pr) => (
                           <button
                             key={pr}
                             onClick={() => setEditForm((f) => ({ ...f, provider: pr }))}
+                            aria-pressed={editForm.provider === pr}
                             className={cn(
                               'px-2.5 py-1 rounded text-xs border transition-colors',
                               editForm.provider === pr
@@ -883,7 +893,7 @@ export function ApiPage() {
                             className={cn(
                               'px-2 py-0.5 rounded text-xs border transition-colors',
                               editForm.baseUrl === QUICK_PRESETS[key].baseUrl
-                                ? 'border-tavern-accent/50 bg-tavern-accent-soft text-tavern-accent'
+                                ? 'border-[color-mix(in_srgb,var(--tavern-accent)_50%,transparent)] bg-tavern-accent-soft text-tavern-accent'
                                 : 'border-tavern-border-soft hover:border-tavern-border text-tavern-text-soft bg-tavern-bg-soft'
                             )}
                           >
@@ -895,8 +905,9 @@ export function ApiPage() {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="label">Base URL</label>
+                        <label className="label" htmlFor="add-base-url">Base URL</label>
                         <input
+                          id="add-base-url"
                           type="text"
                           className="input text-xs font-mono"
                           value={editForm.baseUrl}
@@ -904,9 +915,10 @@ export function ApiPage() {
                         />
                       </div>
                       <div>
-                        <label className="label">{PROVIDER_INFO[editForm.provider].keyLabel}</label>
+                        <label className="label" htmlFor="add-api-key">{PROVIDER_INFO[editForm.provider].keyLabel}</label>
                         <div className="relative">
                           <input
+                            id="add-api-key"
                             type={showKey ? 'text' : 'password'}
                             className="input text-xs pr-10"
                             value={editForm.apiKey}
@@ -918,7 +930,9 @@ export function ApiPage() {
                           <button
                             type="button"
                             onClick={() => setShowKey((v) => !v)}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 text-tavern-text-muted hover:text-tavern-text"
+                            aria-label={showKey ? '隐藏密钥' : '显示密钥'}
+                            aria-pressed={showKey}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-tavern-text-muted hover:text-tavern-text"
                           >
                             <MorphingIcon icon={showKey ? EyeOff : Eye} className="w-3.5 h-3.5" />
                           </button>
@@ -927,8 +941,9 @@ export function ApiPage() {
                     </div>
 
                     <div>
-                      <label className="label">模型名称</label>
+                      <label className="label" htmlFor="add-model">模型名称</label>
                       <input
+                        id="add-model"
                         type="text"
                         className="input text-sm"
                         value={editForm.model}
@@ -938,8 +953,9 @@ export function ApiPage() {
                     </div>
 
                     <div>
-                      <label className="label">上下文长度 (Token)</label>
+                      <label className="label" htmlFor="add-context">上下文长度 (Token)</label>
                       <input
+                        id="add-context"
                         type="text"
                         className="input text-sm"
                         value={contextRawInput || formatContextLength(editForm.maxContext)}

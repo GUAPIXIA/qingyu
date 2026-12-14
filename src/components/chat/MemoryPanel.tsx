@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react'
 import { cn } from '../../lib/utils'
+import { useOverlayRegistration } from '../../lib/overlayRegistry'
 import { isMemoryFact, memoryFactToText } from '../../../shared/chat-core/memory'
 import type { MemoryFact, MemoryFactRecord } from '../../../shared/types'
 
@@ -73,6 +74,8 @@ export function MemoryPanel({
   isSummarizing = false,
   memoryStats,
 }: MemoryPanelProps) {
+  // 修复 M13：显式登记弹层
+  useOverlayRegistration(open)
   const currentSession = sessions.find(s => s.id === currentSessionId)
   const [historySearch, setHistorySearch] = useState('')
   const [historyFilter, setHistoryFilter] = usePersistentState<'all' | 'inactive' | 'superseded'>('memory-history-filter', 'all', {
@@ -297,7 +300,7 @@ export function MemoryPanel({
                         )}
                       >
                         <span className="block text-xs font-medium">{option.label}</span>
-                        <span className="mt-0.5 block text-[10px]">{option.desc}</span>
+                        <span className="mt-0.5 block text-[0.625rem]">{option.desc}</span>
                       </button>
                     ))}
                   </div>
@@ -334,7 +337,7 @@ export function MemoryPanel({
                               onSetMemoryMode('auto', value)
                             }}
                             className={cn(
-                              'rounded-md border px-2 py-1 text-[11px] transition-colors',
+                              'rounded-md border px-2 py-1 text-[0.6875rem] transition-colors',
                               memoryInterval === value
                                 ? 'border-tavern-accent/40 bg-tavern-accent-soft text-tavern-accent'
                                 : 'border-tavern-border-soft text-tavern-text-muted hover:border-tavern-border hover:text-tavern-text-soft'
@@ -363,7 +366,7 @@ export function MemoryPanel({
               </button>
 
               {summaryError && (
-                <p role="alert" className="mt-2 text-[11px] text-tavern-danger">{summaryError}</p>
+                <p role="alert" className="mt-2 text-[0.6875rem] text-tavern-danger">{summaryError}</p>
               )}
 
               {memoryStats && (
@@ -376,7 +379,7 @@ export function MemoryPanel({
                     <div key={label} className="min-w-0 px-2 text-center">
                       <Icon className="mx-auto mb-1 h-3.5 w-3.5 text-tavern-text-muted" />
                       <div className="truncate text-xs font-medium text-tavern-text-soft" title={value}>{value}</div>
-                      <div className="mt-0.5 text-[10px] text-tavern-text-muted">{label}</div>
+                      <div className="mt-0.5 text-[0.625rem] text-tavern-text-muted">{label}</div>
                     </div>
                   ))}
                 </section>
@@ -412,7 +415,7 @@ export function MemoryPanel({
                         setFactError(null)
                         setIsAddingFact(true)
                       }}
-                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-tavern-accent transition-colors hover:bg-tavern-accent-soft disabled:cursor-not-allowed disabled:opacity-40"
+                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[0.6875rem] font-medium text-tavern-accent transition-colors hover:bg-tavern-accent-soft disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       添加
@@ -428,7 +431,7 @@ export function MemoryPanel({
                         }}
                         className="mb-2 rounded-md border border-tavern-accent/30 bg-tavern-accent-soft/40 p-2"
                       >
-                        <label className="mb-1 block text-[10px] font-medium text-tavern-text-soft">新增事实</label>
+                        <label className="mb-1 block text-[0.625rem] font-medium text-tavern-text-soft">新增事实</label>
                         <textarea
                           autoFocus
                           aria-label="新增关键事实"
@@ -447,7 +450,7 @@ export function MemoryPanel({
                               setNewFact('')
                               setFactError(null)
                             }}
-                            className="rounded-md px-2 py-1 text-[11px] text-tavern-text-muted hover:bg-tavern-bg-hover hover:text-tavern-text"
+                            className="rounded-md px-2 py-1 text-[0.6875rem] text-tavern-text-muted hover:bg-tavern-bg-hover hover:text-tavern-text"
                           >
                             取消
                           </button>
@@ -455,7 +458,7 @@ export function MemoryPanel({
                             type="submit"
                             aria-label="保存事实"
                             disabled={!newFact.trim() || factSaving}
-                            className="inline-flex items-center gap-1 rounded-md bg-tavern-accent px-2.5 py-1 text-[11px] font-medium text-white disabled:opacity-40"
+                            className="inline-flex items-center gap-1 rounded-md bg-tavern-accent px-2.5 py-1 text-[0.6875rem] font-medium text-white disabled:opacity-40"
                           >
                             <Save className="h-3 w-3" />
                             {factSaving ? '保存中' : '保存'}
@@ -520,7 +523,7 @@ export function MemoryPanel({
                                   setFactEditor(null)
                                   setFactError(null)
                                 }}
-                                className="rounded-md px-2 py-1 text-[11px] text-tavern-text-muted hover:bg-tavern-bg-hover hover:text-tavern-text"
+                                className="rounded-md px-2 py-1 text-[0.6875rem] text-tavern-text-muted hover:bg-tavern-bg-hover hover:text-tavern-text"
                               >
                                 取消
                               </button>
@@ -528,7 +531,7 @@ export function MemoryPanel({
                                 type="submit"
                                 aria-label="保存修改"
                                 disabled={factSaving}
-                                className="inline-flex items-center gap-1 rounded-md bg-tavern-accent px-2.5 py-1 text-[11px] font-medium text-white disabled:opacity-40"
+                                className="inline-flex items-center gap-1 rounded-md bg-tavern-accent px-2.5 py-1 text-[0.6875rem] font-medium text-white disabled:opacity-40"
                               >
                                 <Save className="h-3 w-3" />
                                 {factSaving ? '保存中' : '保存'}
@@ -559,13 +562,13 @@ export function MemoryPanel({
                       <div className="px-3 py-5 text-center">
                         <Database className="mx-auto h-4 w-4 text-tavern-text-muted/60" />
                         <p className="mt-1.5 text-xs text-tavern-text-soft">暂无关键事实</p>
-                        <p className="mt-0.5 text-[10px] text-tavern-text-muted">可手动添加，也会在总结时自动提取</p>
+                        <p className="mt-0.5 text-[0.625rem] text-tavern-text-muted">可手动添加，也会在总结时自动提取</p>
                       </div>
                     )}
                   </div>
 
                   {factError && (
-                    <p role="alert" className="mt-1.5 text-[11px] text-tavern-danger">{factError}</p>
+                    <p role="alert" className="mt-1.5 text-[0.6875rem] text-tavern-danger">{factError}</p>
                   )}
                 </section>
               )}
@@ -610,12 +613,12 @@ export function MemoryPanel({
                       <div className="max-h-36 overflow-y-auto space-y-2 pr-0.5">
                         {(historyFilter === 'all' || historyFilter === 'superseded') && groupedHistory.superseded.length > 0 && (
                           <div>
-                            <div className="text-[10px] tracking-wide text-tavern-text-muted mb-1">已替代 · {groupedHistory.superseded.length}</div>
+                            <div className="text-[0.625rem] tracking-wide text-tavern-text-muted mb-1">已替代 · {groupedHistory.superseded.length}</div>
                             <div className="space-y-1">
                               {groupedHistory.superseded.slice(0, 20).map((h) => (
                                 <div key={h.id} className="p-1.5 rounded bg-tavern-bg-card border border-tavern-border-soft">
                                   <div className="truncate text-tavern-text-soft">{h.subject}的{h.predicate}：{h.value}</div>
-                                  <div className="flex items-center gap-1.5 text-[10px] text-tavern-text-muted mt-0.5">
+                                  <div className="flex items-center gap-1.5 text-[0.625rem] text-tavern-text-muted mt-0.5">
                                     <span className="px-1 py-0.5 rounded bg-amber-500/15 text-amber-600">已替代</span>
                                     <span>★{h.importance}</span>
                                     <span>{new Date(h.updatedAt).toLocaleDateString()}</span>
@@ -628,12 +631,12 @@ export function MemoryPanel({
                         )}
                         {(historyFilter === 'all' || historyFilter === 'inactive') && groupedHistory.inactive.length > 0 && (
                           <div>
-                            <div className="text-[10px] tracking-wide text-tavern-text-muted mb-1">已失效 · {groupedHistory.inactive.length}</div>
+                            <div className="text-[0.625rem] tracking-wide text-tavern-text-muted mb-1">已失效 · {groupedHistory.inactive.length}</div>
                             <div className="space-y-1">
                               {groupedHistory.inactive.slice(0, 20).map((h) => (
                                 <div key={h.id} className="p-1.5 rounded bg-tavern-bg-card border border-tavern-border-soft opacity-80">
                                   <div className="truncate text-tavern-text-soft">{h.subject}的{h.predicate}：{h.value}</div>
-                                  <div className="flex items-center gap-1.5 text-[10px] text-tavern-text-muted mt-0.5">
+                                  <div className="flex items-center gap-1.5 text-[0.625rem] text-tavern-text-muted mt-0.5">
                                     <span className="px-1 py-0.5 rounded bg-zinc-500/15 text-zinc-500">inactive</span>
                                     <span>★{h.importance}</span>
                                     <span>{new Date(h.updatedAt).toLocaleDateString()}</span>
@@ -643,7 +646,7 @@ export function MemoryPanel({
                             </div>
                           </div>
                         )}
-                        {filteredHistory.length > 20 && <div className="text-[10px] text-tavern-text-muted text-center">…仅展示前 20 条，共 {filteredHistory.length} 条</div>}
+                        {filteredHistory.length > 20 && <div className="text-[0.625rem] text-tavern-text-muted text-center">…仅展示前 20 条，共 {filteredHistory.length} 条</div>}
                       </div>
                     )}
                   </div>

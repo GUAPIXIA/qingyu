@@ -96,10 +96,10 @@ export function ContextViewer({ open, onClose, character, preset }: ContextViewe
                     : <UserRound className="h-4 w-4" />}
                 </span>
                 <div className="min-w-0">
-                  <p className="text-[10px] font-medium uppercase tracking-wider text-tavern-text-muted">当前叙事模式</p>
+                  <p className="text-[0.625rem] font-medium uppercase tracking-wider text-tavern-text-muted">当前叙事模式</p>
                   <p className="text-sm font-semibold text-tavern-accent">{getNarrativeModeLabel(report.narrativeMode)}</p>
                 </div>
-                <span className="ml-auto text-[10px] text-tavern-text-muted">已注入系统上下文</span>
+                <span className="ml-auto text-[0.625rem] text-tavern-text-muted">已注入系统上下文</span>
               </div>
             )}
             <div className="flex items-center justify-between rounded-lg border border-tavern-border-soft bg-tavern-bg-soft p-3">
@@ -120,12 +120,12 @@ export function ContextViewer({ open, onClose, character, preset }: ContextViewe
                       <Icon className="h-3.5 w-3.5 shrink-0" />
                       {config.label}
                       {message.debugSource?.label && (
-                        <span className="px-1.5 py-0.5 rounded bg-tavern-bg-card/80 text-tavern-text-soft text-[11px] font-normal">
+                        <span className="px-1.5 py-0.5 rounded bg-tavern-bg-card/80 text-tavern-text-soft text-[0.6875rem] font-normal">
                           {message.debugSource.label}
                         </span>
                       )}
                       {message.isPrefill && (
-                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-500 text-[11px] font-normal">
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-500 text-[0.6875rem] font-normal">
                           <Sparkles className="w-3 h-3" />
                           回复预填
                         </span>

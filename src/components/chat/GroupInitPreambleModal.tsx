@@ -8,6 +8,7 @@ import { countVisibleCharacters } from '../../../shared/textMetrics'
 import { charAssetUrl } from '../../utils/asset'
 import { cn } from '../../lib/utils'
 import { Modal } from '../common/Modal'
+import { confirm } from '../../store/useConfirmStore'
 import {
   cancelGroupInitGeneration,
   generateGroupOpening,
@@ -279,10 +280,17 @@ export function GroupInitPreambleModal({
     void startSceneGeneration()
   }
 
-  const regenerateScene = () => {
+  const regenerateScene = async () => {
     if (sceneGenerating) return
     if (lastAiScene && sceneText.trim() !== lastAiScene.trim()) {
-      if (!window.confirm('当前共同场景已被手动修改，重新生成会覆盖你的编辑。确定继续吗？')) return
+      // 修复 M1：应用内确认替代原生 window.confirm（嵌套 Modal 由模态栈保证只关顶层）
+      const ok = await confirm({
+        title: '覆盖手动编辑',
+        message: '当前共同场景已被手动修改，重新生成会覆盖你的编辑。确定继续吗？',
+        confirmText: '重新生成',
+        danger: true,
+      })
+      if (!ok) return
     }
     void startSceneGeneration()
   }
@@ -321,10 +329,17 @@ export function GroupInitPreambleModal({
     void startOpeningGeneration()
   }
 
-  const regenerateOpening = () => {
+  const regenerateOpening = async () => {
     if (openingGenerating) return
     if (lastAiOpening && openingText.trim() !== lastAiOpening.trim()) {
-      if (!window.confirm('当前开场旁白已被手动修改，重新生成会覆盖你的编辑。确定继续吗？')) return
+      // 修复 M1：应用内确认替代原生 window.confirm
+      const ok = await confirm({
+        title: '覆盖手动编辑',
+        message: '当前开场旁白已被手动修改，重新生成会覆盖你的编辑。确定继续吗？',
+        confirmText: '重新生成',
+        danger: true,
+      })
+      if (!ok) return
     }
     void startOpeningGeneration()
   }
@@ -441,7 +456,7 @@ export function GroupInitPreambleModal({
             <h3 className="truncate font-display text-lg font-bold">{group.name}</h3>
             <p className="text-xs text-tavern-text-muted">{PHASE_SUBTITLE[phase]}</p>
           </div>
-          <span className="shrink-0 rounded-full border border-tavern-border px-2 py-0.5 text-[10px] text-tavern-text-muted">
+          <span className="shrink-0 rounded-full border border-tavern-border px-2 py-0.5 text-[0.625rem] text-tavern-text-muted">
             第 {phaseStep} / 4 步
           </span>
         </div>
@@ -488,7 +503,7 @@ export function GroupInitPreambleModal({
           <div>
             <div className="mb-2 flex items-center justify-between gap-2">
               <span className="label mb-0">全体成员 · {members.length} 位</span>
-              <span className="text-[10px] text-tavern-text-muted">v1 只读核对，固定分析全体成员</span>
+              <span className="text-[0.625rem] text-tavern-text-muted">v1 只读核对，固定分析全体成员</span>
             </div>
             <div className="space-y-2">
               {members.map((member) => {
@@ -508,7 +523,7 @@ export function GroupInitPreambleModal({
                     )}
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-medium text-tavern-text">{getDisplayName(member)}</p>
-                      <p className="mt-0.5 line-clamp-2 whitespace-pre-wrap break-words text-[11px] leading-relaxed text-tavern-text-muted">
+                      <p className="mt-0.5 line-clamp-2 whitespace-pre-wrap break-words text-[0.6875rem] leading-relaxed text-tavern-text-muted">
                         {scenario || '（未填写场景）'}
                       </p>
                     </div>
@@ -554,7 +569,7 @@ export function GroupInitPreambleModal({
               <div>
                 <div className="mb-1.5 flex items-center justify-between gap-2">
                   <span className="label mb-0">共同场景正文（可编辑）</span>
-                  <span className={cn('text-[10px]', sceneTooLong ? 'text-tavern-danger' : 'text-tavern-text-muted')}>
+                  <span className={cn('text-[0.625rem]', sceneTooLong ? 'text-tavern-danger' : 'text-tavern-text-muted')}>
                     {sceneChars} / {GROUP_PREAMBLE_LIMITS.sceneMaxChars} 字
                   </span>
                 </div>
@@ -567,7 +582,7 @@ export function GroupInitPreambleModal({
                   className="w-full resize-y rounded-lg border border-tavern-border-soft bg-tavern-bg px-3 py-2 text-xs leading-relaxed text-tavern-text outline-none focus:border-tavern-accent"
                 />
                 {sceneTooLong && (
-                  <p className="mt-1 text-[10px] text-tavern-danger">
+                  <p className="mt-1 text-[0.625rem] text-tavern-danger">
                     正文超过 {GROUP_PREAMBLE_LIMITS.sceneMaxChars} 字上限，请精简后再应用。
                   </p>
                 )}
@@ -578,7 +593,7 @@ export function GroupInitPreambleModal({
             <div>
               <div className="mb-1.5 flex items-center gap-2">
                 <span className="label mb-0">冲突清单</span>
-                <span className="rounded bg-tavern-bg-hover px-1.5 py-0.5 text-[10px] text-tavern-text-muted">
+                <span className="rounded bg-tavern-bg-hover px-1.5 py-0.5 text-[0.625rem] text-tavern-text-muted">
                   AI 归纳，仅供参考
                 </span>
               </div>
@@ -655,7 +670,7 @@ export function GroupInitPreambleModal({
               <div>
                 <div className="mb-1.5 flex items-center justify-between gap-2">
                   <span className="label mb-0">开场旁白（可编辑）</span>
-                  <span className={cn('text-[10px]', openingTooLong ? 'text-tavern-danger' : 'text-tavern-text-muted')}>
+                  <span className={cn('text-[0.625rem]', openingTooLong ? 'text-tavern-danger' : 'text-tavern-text-muted')}>
                     {openingChars} / {GROUP_PREAMBLE_LIMITS.openingMaxChars} 字
                   </span>
                 </div>
@@ -668,7 +683,7 @@ export function GroupInitPreambleModal({
                   className="w-full resize-y rounded-lg border border-tavern-border-soft bg-tavern-bg px-3 py-2 text-xs leading-relaxed text-tavern-text outline-none focus:border-tavern-accent"
                 />
                 {openingTooLong && (
-                  <p className="mt-1 text-[10px] text-tavern-danger">
+                  <p className="mt-1 text-[0.625rem] text-tavern-danger">
                     正文超过 {GROUP_PREAMBLE_LIMITS.openingMaxChars} 字上限，请精简后再应用。
                   </p>
                 )}

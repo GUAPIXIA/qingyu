@@ -62,7 +62,7 @@ export function CoverStep() {
             <div className="text-center text-tavern-text-muted p-4">
               <ImageOff className="w-8 h-8 mx-auto mb-2 opacity-50" />
               <p className="text-xs">3:4 封面预览</p>
-              <p className="text-[11px] mt-1">上传或 AI 生成后显示</p>
+              <p className="text-[0.6875rem] mt-1">上传或 AI 生成后显示</p>
             </div>
           )}
         </div>
@@ -275,7 +275,7 @@ export function CoverStep() {
                       ))}
                     </select>
                     {activeImageGen?.provider === 'openai' && (
-                      <p className="text-[11px] text-tavern-text-muted mt-1">
+                      <p className="text-[0.6875rem] text-tavern-text-muted mt-1">
                         DALL-E 仅支持固定尺寸，将生成 1024×1024 后自动裁为 3:4 封面
                       </p>
                     )}

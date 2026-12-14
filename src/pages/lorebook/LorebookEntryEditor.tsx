@@ -256,13 +256,15 @@ export function LorebookEntryEditor({
             className="w-full accent-tavern-accent"
           />
         </div>
-        <div className="flex items-center gap-2 lg:col-span-2">
+        {/* 修复 L3：整行 label 可点击切换 */}
+        <label className="flex items-center gap-2 lg:col-span-2 cursor-pointer">
           <span className="text-sm text-tavern-text-soft">启用此条目</span>
           <Toggle
+            label="启用此条目"
             checked={editingEntry.enabled}
             onChange={(v) => setEditingEntry({ ...editingEntry, enabled: v })}
           />
-        </div>
+        </label>
         <LorebookEntryTriggerTester lorebook={lorebook} entry={editingEntry} />
       </div>
     </Modal>

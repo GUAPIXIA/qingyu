@@ -10,6 +10,7 @@ import { usePersonaStore } from '../../store/usePersonaStore'
 import { charAssetUrl } from '../../utils/asset'
 import { Toggle } from '../common/SettingsShared'
 import { registerSpatialFlush } from '../../lib/spatialFlush'
+import { confirm } from '../../store/useConfirmStore'
 import type { SpatialEditorCommit, SpatialSnapshot, SpatialVersion } from '../../../shared/spatial'
 
 type SpatialPackage = { world: SpatialWorldDocumentV1; runtime: SpatialRuntimeStateV1; version: SpatialVersion; activeActorIds?: string[] }
@@ -282,7 +283,14 @@ export function SpatialBoardPane({ characterId, groupId, sessionId, onClose, reg
   }, [spatialEnabled, characterId, groupId, sessionId, boardApi, patchBinding])
 
   const reload = async () => {
-    if (!window.confirm('将放弃尚未提交的本地修改并载入最新画板，是否继续？')) return
+    // 修复 M1：应用内确认替代原生 window.confirm
+    const ok = await confirm({
+      title: '重新载入画板',
+      message: '将放弃尚未提交的本地修改并载入最新画板，是否继续？',
+      confirmText: '载入',
+      danger: true,
+    })
+    if (!ok) return
     setWorking(true)
     frameRef.current?.contentWindow?.postMessage({ type: 'qingyu:spatial:pause' }, '*')
     try {
@@ -333,10 +341,11 @@ export function SpatialBoardPane({ characterId, groupId, sessionId, onClose, reg
         </button>
         <span className="h-4 w-px bg-tavern-border-soft" aria-hidden="true" />
         <span className="text-xs font-medium text-tavern-text">空间画板</span>
-        <div className="ml-auto flex items-center gap-2" title="仅控制当前会话的画布、位置读取与剧情同步">
+        {/* 修复 L3：整行 label 可点击切换 */}
+        <label className="ml-auto flex items-center gap-2 cursor-pointer" title="仅控制当前会话的画布、位置读取与剧情同步">
           <span className="text-xs text-tavern-text-soft">启用空间画布</span>
           <Toggle label="启用空间画布" checked={spatialEnabled} disabled={toggling || working || loading} onChange={enabled => { void toggleSpatial(enabled) }} />
-        </div>
+        </label>
       </div>}
 
       {error && <div role="alert" className="shrink-0 border-b border-tavern-danger/20 bg-tavern-danger/10 px-4 py-2 text-xs text-tavern-danger">

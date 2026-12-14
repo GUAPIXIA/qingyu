@@ -9,14 +9,15 @@ import { usePersonaStore } from '../../store/usePersonaStore'
 import { cn } from '../../lib/utils'
 import { formatTime } from '../../utils/format'
 import { getDisplayName, replaceVariables } from '../../../shared/chat-core/variables'
-import { extractThought } from '../../../shared/chat-core/messagePostProcess'
-import { X, Edit2, RefreshCw, Languages, Check, Reply, Loader2, Globe2, Sparkles, GitBranch } from 'lucide-react'
+import { extractThought, stripThought } from '../../../shared/chat-core/messagePostProcess'
+import { X, Edit2, RefreshCw, Languages, Check, Reply, Loader2, Globe2, Sparkles, GitBranch, AlertTriangle, Info } from 'lucide-react'
 import type { GroupMessage, RegexRule } from '../../../shared/types'
 import type { LinkedMessageBranch } from '../../../shared/chat-core/branchTree'
 import { resolveMessageSpeakerKind } from '../../../shared/messageIdentity'
 import { shouldDisplayGenerationNotice } from '../../../shared/generationNotice'
 import { DialogueDirectionCard } from './DialogueDirectionCard'
 import { RoleplayContentRenderer } from './RoleplayContentRenderer'
+import { ThoughtBlock, MessageEmptyFallback } from './ThoughtBlock'
 import type { StructuredStatusCard } from '../../../shared/chat-core/statusWidget'
 
 interface GroupChatMessageProps {
@@ -86,7 +87,7 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
   const settings = useSettingsStore((s) => s.settings)
   const getPersona = usePersonaStore((s) => s.getPersona)
   const persona = getPersona(settings.activePersonaId)
-  const [showThought, setShowThought] = useState(settings.autoExpandThought ?? false)
+  const autoExpandThought = settings.autoExpandThought ?? false
   const [isEditing, setIsEditing] = useState(false)
   const [editDraft, setEditDraft] = useState('')
   const [imgErrors, setImgErrors] = useState<Set<number>>(new Set())
@@ -115,17 +116,23 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
 
   const character = characters.find(c => c.id === message.characterId)
 
-  // 提取角色 <thought> 内心块；供应商 RaisedButton / <thinking> 推理会在工具层先行丢弃。
-  const { thought: thoughtContent, content: mainContent, isFallback: isThoughtFallback } = extractThought(message.content || '')
+  // 提取角色 <thought> 内心块（useMemo 缓存，与单聊同口径）；
+  // 只有 thought、没有正文时（isFallback）正文置空，避免回退文本绕过折叠状态永久显示。
+  const { thought: thoughtContent, originalDisplay: bodyContent } = useMemo(() => {
+    const { thought: t, content, isFallback } = extractThought(message.content || '')
+    return { thought: t, originalDisplay: isFallback ? '' : content }
+  }, [message.content])
 
   // 翻译显示状态从 store 同步，而非本地 state
   const showTranslation = !!message._showTranslation && (!message.translationSource || (matchesFeatureSource(message.translationSource, [message]) && message.translationLanguage === (settings.translationTargetLang || '中文')))
-  // 只有 thought、没有正文时也保留独立折叠区；避免回退文本绕过折叠状态永久显示。
-  const displayContent = showTranslation && message.translation
-    ? message.translation
-    : isThoughtFallback
-      ? ''
-      : mainContent
+  // 译文展示与单聊同口径：先剥离残留 <thought>，清洗后为空时回退原文正文
+  const displayContent = useMemo(() => {
+    if (showTranslation && message.translation) {
+      const cleaned = stripThought(message.translation)
+      if (cleaned) return cleaned
+    }
+    return bodyContent || ''
+  }, [showTranslation, message.translation, bodyContent])
 
   // 历史/旧数据兜底：消息正文不经过系统提示的宏展开，若落库时残留 {{user}}/{{char}}
   // （旧版群聊开场白、早期系统开场等），显示时按当前群聊用户上下文展开，避免用户看到占位符。
@@ -153,6 +160,9 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
       .filter((n): n is string => !!n)
   }, [message.mentionedCharacterIds, characters])
 
+  // 与单聊 MessageActionBar 同一图标按钮语言：p-1.5 热区 + 3.5 图标 + hover 底色
+  const iconBtn = 'p-1.5 rounded text-tavern-text-muted hover:text-tavern-text hover:bg-tavern-bg-hover transition-colors'
+
   // S7：free 流式占位必须可见（半截正文用户能看见）；非流式 free 正文不展示（不单独归属成员）。
   // D10 已拍板：历史 `__free__` 段放开整段重生入口——正文仍隐藏，但保留操作行（重新生成整段/删除）。
   if (isFree && !isStreaming) {
@@ -160,27 +170,27 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
       <div className="px-4 group" style={{ marginBottom: `${settings.messageSpacing}px` }}>
         <div className="mx-auto flex gap-4" style={{ maxWidth: `${settings.messageWidth ?? 768}px`, width: '100%' }}>
           <div className="flex-1 min-w-0">
-            <div className="msg-bubble max-w-full rounded-lg border border-tavern-border-soft bg-tavern-bg-card/60 px-5 py-3 text-xs text-tavern-text-muted">
+            <div className="msg-bubble max-w-full rounded-lg border border-tavern-border-soft bg-tavern-bg-card px-5 py-3.5 text-[0.8125rem] text-tavern-text-muted">
               （历史自由发言段：正文不单独归属成员，已隐藏；可整段重新生成）
             </div>
             {(onRegenerate || onDelete) && (
-              <div className="mt-1 flex items-center gap-0.5">
+              <div className="mt-1 flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 transition-opacity">
                 {onRegenerate && (
                   <button
                     onClick={onRegenerate}
-                    className="p-0.5 rounded text-tavern-text-muted hover:text-tavern-accent"
-                    title="重新生成"
+                    className={iconBtn}
+                    title="重新生成" aria-label="重新生成"
                   >
-                    <RefreshCw className="w-3 h-3" />
+                    <RefreshCw className="w-3.5 h-3.5" />
                   </button>
                 )}
                 {onDelete && (
                   <button
                     onClick={onDelete}
-                    className="p-0.5 rounded text-tavern-text-muted hover:text-tavern-danger"
-                    title="删除"
+                    className="p-1.5 rounded text-tavern-text-muted hover:text-tavern-danger hover:bg-tavern-bg-hover transition-colors"
+                    title="删除" aria-label="删除"
                   >
-                    <X className="w-3 h-3" />
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
@@ -219,7 +229,7 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
         <div className={cn(
           'w-10 h-10 rounded-full flex items-center justify-center shrink-0',
           isNarrator
-            ? 'bg-gradient-to-br from-slate-500/20 to-indigo-500/15 text-indigo-500 ring-2 ring-indigo-500/20 dark:text-indigo-300'
+            ? 'bg-[color-mix(in_srgb,var(--tavern-narrator)_12%,transparent)] text-tavern-narrator ring-2 ring-[color-mix(in_srgb,var(--tavern-narrator)_20%,transparent)]'
             : isPersona
               ? 'bg-gradient-to-br from-tavern-user/30 to-tavern-user/10 text-tavern-user ring-2 ring-tavern-user/20'
               : 'bg-gradient-to-br from-tavern-assistant/30 to-tavern-assistant/10 text-tavern-assistant ring-2 ring-tavern-assistant/20'
@@ -228,28 +238,29 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
             <Globe2 className="h-5 w-5" aria-label="旁白" />
           ) : isPersona ? (
             persona?.avatar ? (
-              <img src={persona.avatar} className="w-full h-full rounded-full object-cover" alt="" />
+              <img src={persona.avatar} className="w-full h-full rounded-full object-cover" alt={settings.userName || '你'} />
             ) : (
-              <span className="text-xs font-bold">{settings.userName?.[0] || '你'}</span>
+              <span className="text-[0.8125rem] font-bold">{settings.userName?.[0] || '你'}</span>
             )
           ) : character ? (
-            <img src={charAssetUrl(character.id, 'avatar', character.updatedAt)} className="w-full h-full rounded-full object-cover" alt="" />
+            <img src={charAssetUrl(character.id, 'avatar', character.updatedAt)} className="w-full h-full rounded-full object-cover" alt={getDisplayName(character) || '角色头像'} />
           ) : (
-            <span className={cn('text-xs font-bold', isStreaming && 'animate-pulse')}>
+            <span className={cn('text-[0.8125rem] font-bold', isStreaming && 'animate-pulse')}>
               {'?'}
             </span>
           )}
         </div>
 
         {/* 消息内容 */}
-        <div className={cn('flex-1 min-w-0', isUser && 'flex flex-col items-end')}>
-          {/* 名字和时间 */}
-          <div className={cn('flex items-center gap-2 mb-1 text-xs text-tavern-text-muted', isUser && 'flex-row-reverse')}>
+        <div className={cn('relative flex-1 min-w-0', isUser && 'flex flex-col items-end')}>
+          {/* 名字和时间：悬浮小底板，不占位（气泡顶与头像顶对齐）；默认自动隐藏，hover/键盘聚焦时浮现。
+              注：评审 L4 曾建议群聊常显，按用户反馈恢复自动隐藏（静息态更干净）。 */}
+          <div className={cn('absolute -top-8 z-10 inline-flex w-fit items-center gap-2 rounded-md bg-tavern-bg-card px-2 py-0.5 shadow-sm text-[0.8125rem] text-tavern-text-muted opacity-0 transition-opacity pointer-events-none group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 group-hover:pointer-events-auto group-focus-within:pointer-events-auto focus-within:pointer-events-auto', isUser ? 'right-0 flex-row-reverse' : 'left-0')}>
             <span className="font-medium text-tavern-text-soft">
               {isNarrator ? '旁白' : isPersona ? (settings.userName || '你') : getDisplayName(character) || '未知'}
             </span>
             {isNarrator && character && (
-              <span className="rounded-full border border-indigo-400/20 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] text-indigo-600 dark:text-indigo-300">
+              <span className="rounded-full border border-[color-mix(in_srgb,var(--tavern-narrator)_20%,transparent)] bg-[color-mix(in_srgb,var(--tavern-narrator)_10%,transparent)] px-1.5 py-0.5 text-[0.8125rem] text-tavern-narrator">
                 焦点 · {getDisplayName(character)}
               </span>
             )}
@@ -258,26 +269,26 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
               {formatTime(message.timestamp)}
             </span>
             {isUser && message.status === 'sending' && (
-              <Loader2 className="w-3 h-3 animate-spin text-tavern-text-muted" />
+              <Loader2 className="w-4 h-4 animate-spin text-tavern-text-muted" />
             )}
             {isUser && (!message.status || message.status === 'sent') && (
-              <Check className="w-3 h-3 text-tavern-text-muted/60" />
+              <Check className="w-4 h-4 text-tavern-text-muted" />
             )}
           </div>
 
           {/* 气泡本体 */}
           <div className={cn(
-            'msg-bubble max-w-full px-5 py-3.5 text-sm leading-relaxed break-words relative group/bubble',
-            isHighlighted && 'ring-2 ring-tavern-accent ring-offset-2 ring-offset-tavern-bg transition-shadow',
+            'msg-bubble max-w-full px-5 py-3.5 transition-shadow duration-300',
+            isHighlighted && 'ring-2 ring-tavern-accent/70 shadow-lg',
             isUser && 'w-fit',
             settings.bubbleStyle === 'round' && 'rounded-2xl',
             settings.bubbleStyle === 'standard' && 'rounded-lg',
             settings.bubbleStyle === 'sharp' && 'rounded-sm',
             isNarrator
-              ? cn('border border-indigo-200/70 bg-gradient-to-bl from-slate-50 to-indigo-50/70 shadow-sm text-slate-900 dark:border-indigo-700/40 dark:from-slate-900/95 dark:to-indigo-950/55 dark:text-slate-100 bubble-narrator', isStreaming && 'border-dashed')
+              ? cn('border border-[var(--bubble-narrator-border)] bg-gradient-to-bl from-[var(--bubble-narrator-bg-from)] to-[var(--bubble-narrator-bg-to)] shadow-sm text-[var(--bubble-narrator-text)] bubble-narrator', isStreaming && 'border-dashed')
               : isPersona
-                ? 'bg-gradient-to-bl from-amber-100 to-orange-50 border border-amber-200/60 shadow-md dark:from-amber-900/70 dark:to-orange-900/70 dark:border-amber-700/60 text-amber-950 dark:text-amber-50 bubble-user'
-                : cn('bg-tavern-bg-card border border-tavern-border shadow-sm text-slate-900 dark:text-slate-100',
+                ? 'bg-gradient-to-bl from-[var(--bubble-user-bg-from)] to-[var(--bubble-user-bg-to)] border border-[var(--bubble-user-border)] shadow-md text-[var(--bubble-user-text)] bubble-user'
+                : cn('bg-tavern-bg-card border border-tavern-border shadow-sm text-tavern-text',
                    isStreaming && 'border-dashed')
           )}
           style={!isUser && !isNarrator ? { backgroundColor: `color-mix(in srgb, var(--tavern-bg-card) ${(bubbleOpacity ?? 1) * 100}%, transparent)` } : undefined}
@@ -298,7 +309,7 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
               <textarea
                 value={editDraft}
                 onChange={e => setEditDraft(e.target.value)}
-                className="w-full min-h-[60px] bg-tavern-bg border border-tavern-border rounded-lg px-2.5 py-1.5 text-xs text-tavern-text outline-none focus:border-tavern-accent resize-none"
+                className="w-full min-h-[60px] bg-tavern-bg border border-tavern-border rounded-lg px-2.5 py-1.5 text-sm text-tavern-text outline-none focus:border-tavern-accent resize-none"
                 autoFocus
                 onKeyDown={e => {
                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -309,34 +320,19 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
                 }}
               />
               <div className="flex items-center gap-1 justify-end">
-                <button onClick={cancelEdit} className="px-2 py-0.5 text-[10px] text-tavern-text-muted hover:text-tavern-text rounded">
+                <button onClick={cancelEdit} className="px-2 py-0.5 text-[0.8125rem] text-tavern-text-muted hover:text-tavern-text rounded">
                   取消
                 </button>
-                <button onClick={saveEdit} className="px-2 py-0.5 text-[10px] bg-tavern-accent text-white rounded hover:bg-tavern-accent/80">
-                  <Check className="w-3 h-3 inline mr-0.5" />保存
+                <button onClick={saveEdit} className="px-2 py-0.5 text-[0.8125rem] bg-tavern-accent text-tavern-bg rounded hover:opacity-90">
+                  <Check className="w-4 h-4 inline mr-0.5" />保存
                 </button>
               </div>
             </div>
           ) : (
             <>
-              {/* Thought 折叠区：即使模型尚未生成正文，也应允许用户收起。 */}
+              {/* 心理描写折叠区块（与单聊共用 ThoughtBlock） */}
               {thoughtContent && (
-                <div className="mb-2 rounded-lg bg-tavern-bg-soft border border-tavern-border-soft px-3 py-2">
-                  <button
-                    onClick={() => setShowThought(!showThought)}
-                    aria-expanded={showThought}
-                    aria-label={showThought ? '收起思考内容' : '展开思考内容'}
-                    className="text-xs text-tavern-text-muted flex items-center gap-1 hover:text-tavern-text-soft"
-                  >
-                    <span>💭 内心想法</span>
-                    <span>{showThought ? '▼' : '▶'}</span>
-                  </button>
-                  {showThought && (
-                    <div className="mt-1.5 text-sm italic text-tavern-text-muted select-text whitespace-pre-wrap">
-                      {thoughtContent}
-                    </div>
-                  )}
-                </div>
+                <ThoughtBlock thought={thoughtContent} defaultExpanded={autoExpandThought} />
               )}
 
               {/* 正文：单聊/群聊共用 RoleplayContentRenderer */}
@@ -344,6 +340,14 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
                 content={renderedContent || ''}
                 contentRenderMode={message.contentRenderMode}
                 isStreaming={isStreaming}
+                emptyFallback={
+                  <MessageEmptyFallback
+                    isStreaming={isStreaming}
+                    hasThought={!!thoughtContent}
+                    hasImages={(message.images?.length ?? 0) > 0}
+                  />
+                }
+                streamingClassName="typing-cursor"
                 mentionNames={mentionNames}
                 enableWidgets={!isUser && !isFree}
                 characterId={isUser || isFree ? null : (character?.id ?? message.characterId)}
@@ -356,13 +360,13 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
 
               {/* S3：生成失败/截断提示（对齐 MessageBubble；短波只展示不做重试） */}
               {!isStreaming && message.generationError && (
-                <div className="mt-2 text-xs text-tavern-danger">
-                  ⚠️ 生成中断：{message.generationError}
+                <div className={cn('mt-2 text-[0.8125rem] flex items-center gap-1', isUser ? 'text-[var(--bubble-user-text)]' : 'text-tavern-danger')}>
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden /> 生成中断：{message.generationError}
                 </div>
               )}
               {!isStreaming && !message.generationError && shouldDisplayGenerationNotice(message.generationNotice) && (
-                <div className="mt-2 text-xs text-tavern-text-muted/80">
-                  ℹ️ {message.generationNotice}
+                <div className={cn('mt-2 text-[0.8125rem] flex items-center gap-1', isUser ? 'text-[var(--bubble-user-quote)]' : 'text-tavern-text-muted')}>
+                  <Info className="w-3.5 h-3.5 shrink-0" aria-hidden /> {message.generationNotice}
                 </div>
               )}
 
@@ -370,7 +374,7 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
               {message.translation && message.translation !== '...' && (
                 <button
                   onClick={() => onTranslate?.()}
-                  className="mt-1 text-[10px] text-tavern-accent hover:underline"
+                  className={cn('mt-1 text-[0.8125rem] hover:underline', isUser ? 'text-[var(--bubble-user-quote)]' : isNarrator ? 'text-[var(--bubble-narrator-text)]' : 'text-tavern-accent')}
                 >
                   {showTranslation ? '显示原文' : '显示译文'}
                 </button>
@@ -378,7 +382,7 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
 
               {/* 翻译加载中 */}
               {message.translation === '...' && (
-                <div className="mt-1 text-[10px] text-tavern-text-muted italic">翻译中...</div>
+                <div className={cn('mt-1 text-[0.8125rem] italic', isUser ? 'text-[var(--bubble-user-quote)]' : isNarrator ? 'text-[var(--bubble-narrator-text)]' : 'text-tavern-text-muted')}>翻译中...</div>
               )}
 
               {/* 图片 */}
@@ -389,14 +393,14 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
                       <button
                         key={i}
                         onClick={() => setImgErrors(prev => { const next = new Set(prev); next.delete(i); return next })}
-                        className="w-[100px] h-[100px] rounded-lg bg-tavern-bg-hover flex flex-col items-center justify-center text-tavern-text-muted text-xs gap-1 cursor-pointer hover:bg-tavern-bg-hover/80 transition-colors"
+                        className="w-[100px] h-[100px] rounded-lg bg-tavern-bg-hover flex flex-col items-center justify-center text-tavern-text-muted text-[0.8125rem] gap-1 cursor-pointer hover:bg-tavern-bg-hover/80 transition-colors"
                         title="点击重新加载"
                       >
-                        <RefreshCw className="w-3 h-3" />
+                        <RefreshCw className="w-4 h-4" />
                         <span>加载失败</span>
                       </button>
                     ) : (
-                      <img key={i} src={img} className="max-w-[200px] max-h-[200px] rounded-lg object-cover" alt="" onError={() => setImgErrors(prev => new Set(prev).add(i))} />
+                      <img key={i} src={img} className="max-w-[200px] max-h-[200px] rounded-lg object-cover" alt={`生成图片 ${i + 1}`} onError={() => setImgErrors(prev => new Set(prev).add(i))} />
                     )
                   ))}
                 </div>
@@ -404,128 +408,91 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
             </>
           )}
 
-          {/* 操作按钮组 (hover 可见) */}
-          {hasActions && !isEditing && !isStreaming && (
-            <div className="absolute top-1 right-1 flex items-center gap-0.5 opacity-0 group-hover/bubble:opacity-100 transition-opacity">
-              {onReply && (
-                <button
-                  onClick={onReply}
-                  className="p-0.5 rounded text-tavern-text-muted hover:text-tavern-accent"
-                  title="引用回复"
-                >
-                  <Reply className="w-3 h-3" />
-                </button>
-              )}
-              {onTranslate && (
-                <button
-                  onClick={onTranslate}
-                  className="p-0.5 rounded text-tavern-text-muted hover:text-tavern-accent"
-                  title="翻译"
-                >
-                  <Languages className="w-3 h-3" />
-                </button>
-              )}
-              {onEdit && (
-                <button
-                  onClick={startEdit}
-                  className="p-0.5 rounded text-tavern-text-muted hover:text-tavern-text"
-                  title="编辑"
-                >
-                  <Edit2 className="w-3 h-3" />
-                </button>
-              )}
-              {onRegenerate && (
-                <button
-                  onClick={onRegenerate}
-                  className="p-0.5 rounded text-tavern-text-muted hover:text-tavern-accent"
-                  title="重新生成"
-                >
-                  <RefreshCw className="w-3 h-3" />
-                </button>
-              )}
-              {onFork && (
-                <button
-                  onClick={onFork}
-                  className="p-0.5 rounded text-tavern-text-muted hover:text-tavern-accent"
-                  title="从此处分支"
-                >
-                  <GitBranch className="w-3 h-3" />
-                </button>
-              )}
-              {onDelete && (
-                <button
-                  onClick={onDelete}
-                  className="p-0.5 rounded text-tavern-text-muted hover:text-tavern-danger"
-                  title="删除"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-            </div>
-          )}
+          </div>
 
-          {/* 气泡内分支切换胶囊（对齐单聊 MessageBubble） */}
-          {linkedBranches && linkedBranches.length > 0 && !isStreaming && (
-            <div className={cn('mt-2 flex flex-wrap items-center gap-1.5', isUser && 'justify-end')}>
-              <div className="relative" ref={branchMenuRef}>
-                  <button
-                    type="button"
-                    onClick={() => setBranchMenuOpen((v) => !v)}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-tavern-bg-soft text-tavern-text-soft border border-tavern-border-soft hover:border-tavern-accent/45 hover:text-tavern-accent transition-colors"
-                    title="查看或切换该楼层的剧情分支"
-                  >
-                    <GitBranch className="w-3 h-3" />
-                    <span>{linkedBranches.length} 个分支</span>
-                  </button>
-
-                  {branchMenuOpen && (
-                    <div
-                      className={cn(
-                        'absolute bottom-full mb-1.5 z-30 w-56 rounded-xl border border-tavern-border bg-tavern-bg-card shadow-xl py-1 text-left',
-                        isUser ? 'right-0' : 'left-0',
-                      )}
-                    >
-                      <div className="px-2.5 py-1 text-[10px] font-medium text-tavern-text-muted border-b border-tavern-border-soft">
-                        此楼层关联分支
-                      </div>
-                      <div className="max-h-44 overflow-y-auto py-0.5">
-                        {linkedBranches.map((item) => (
-                          <button
-                            key={item.session.id}
-                            type="button"
-                            onClick={() => {
-                              setBranchMenuOpen(false)
-                              onSwitchBranch?.(item.session.id)
-                            }}
-                            className="w-full px-2.5 py-1.5 text-xs text-tavern-text hover:bg-tavern-bg-hover flex items-center justify-between gap-2 transition-colors"
-                          >
-                            <span className="truncate font-medium">{item.session.title}</span>
-                            <span className="shrink-0 text-[10px] text-tavern-text-muted tabular-nums">
-                              {item.session.messageCount} 楼
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                      {onOpenBranchTree && (
-                        <div className="border-t border-tavern-border-soft pt-1 px-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setBranchMenuOpen(false)
-                              onOpenBranchTree()
-                            }}
-                            className="w-full px-2 py-1 rounded-[calc(0.5rem_-_1px)] text-[11px] font-medium text-tavern-accent hover:bg-tavern-accent/10 flex items-center gap-1.5 transition-colors"
-                          >
-                            <GitBranch className="w-3 h-3" />
-                            <span>打开剧情分支树</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
+          {/* 操作栏 + 关联分支指示胶囊：气泡外下方，与单聊 MessageBubble 同排版 */}
+          <div className={cn('flex items-center gap-2 flex-wrap', isUser && 'flex-row-reverse')}>
+            {hasActions && !isEditing && !isStreaming && (
+              <div className={cn('flex items-center gap-1 mt-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 transition-opacity', isUser && 'flex-row-reverse')}>
+                {onReply && (
+                  <button onClick={onReply} className={iconBtn} title="引用回复" aria-label="引用回复"><Reply className="w-3.5 h-3.5" /></button>
+                )}
+                {onTranslate && (
+                  <button onClick={onTranslate} className={iconBtn} title="翻译" aria-label="翻译"><Languages className="w-3.5 h-3.5" /></button>
+                )}
+                {onEdit && (
+                  <button onClick={startEdit} className={iconBtn} title="编辑" aria-label="编辑"><Edit2 className="w-3.5 h-3.5" /></button>
+                )}
+                {onRegenerate && (
+                  <button onClick={onRegenerate} className={iconBtn} title="重新生成" aria-label="重新生成"><RefreshCw className="w-3.5 h-3.5" /></button>
+                )}
+                {onFork && (
+                  <button onClick={onFork} className={iconBtn} title="从此处分支" aria-label="从此处分支"><GitBranch className="w-3.5 h-3.5" /></button>
+                )}
+                {onDelete && (
+                  <button onClick={onDelete} className="p-1.5 rounded text-tavern-text-muted hover:text-tavern-danger hover:bg-tavern-bg-hover transition-colors" title="删除" aria-label="删除"><X className="w-3.5 h-3.5" /></button>
+                )}
               </div>
-            </div>
-          )}
+            )}
+            {linkedBranches && linkedBranches.length > 0 && !isStreaming && (
+              <div className="relative mt-1" ref={branchMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setBranchMenuOpen((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-full border border-tavern-border bg-tavern-bg-card/90 px-2.5 py-0.5 text-[0.8125rem] font-medium text-tavern-text-soft hover:border-tavern-accent/60 hover:text-tavern-accent transition-colors shadow-sm"
+                  title="查看或切换该楼层的剧情分支"
+                >
+                  <GitBranch className="w-3 h-3 text-tavern-accent" />
+                  <span>{linkedBranches.length} 个分支</span>
+                </button>
+                {branchMenuOpen && (
+                  <div
+                    className={cn(
+                      'absolute z-40 mt-1.5 w-64 rounded-xl border border-tavern-border bg-tavern-bg-card p-1.5 shadow-lg',
+                      isUser ? 'right-0' : 'left-0',
+                    )}
+                  >
+                    <div className="px-2 py-1 text-[0.8125rem] font-medium text-tavern-text-muted">
+                      此楼层关联分支
+                    </div>
+                    <div className="max-h-48 overflow-y-auto space-y-0.5">
+                      {linkedBranches.map((item) => (
+                        <button
+                          key={item.session.id}
+                          type="button"
+                          onClick={() => {
+                            setBranchMenuOpen(false)
+                            onSwitchBranch?.(item.session.id)
+                          }}
+                          className="w-full text-left px-2 py-1.5 rounded-md hover:bg-tavern-bg-hover transition-colors"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[0.8125rem] font-medium text-tavern-text truncate">{item.session.title}</span>
+                            <span className="shrink-0 text-[0.8125rem] text-tavern-text-muted tabular-nums">{item.session.messageCount} 楼</span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                    {onOpenBranchTree && (
+                      <div className="mt-1 pt-1 border-t border-tavern-border-soft">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBranchMenuOpen(false)
+                            onOpenBranchTree()
+                          }}
+                          className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-[0.8125rem] font-medium text-tavern-accent hover:bg-tavern-accent-soft transition-colors"
+                        >
+                          <GitBranch className="w-3.5 h-3.5" />
+                          <span>打开剧情分支树</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
 
           {/* 下一步方向：自动生成失败后的手动补生成入口（不依赖卡片已存在） */}
           {canGenerateDirections
@@ -534,13 +501,13 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
             && !isUser
             && !isFree
             && (message.dialogueDirections?.length ?? 0) === 0
-            && !!mainContent.trim()
+            && !!bodyContent.trim()
             && onRegenerateDirections && (
               <div className="mt-1.5 flex flex-col items-center">
                 <button
                   type="button"
                   className={cn(
-                    'flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-all',
+                    'flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[0.8125rem] font-medium transition-all',
                     generatingDirections
                       ? 'cursor-not-allowed border-tavern-border-soft bg-tavern-bg-card text-tavern-text-muted'
                       : 'border-tavern-accent/40 bg-tavern-accent/5 text-tavern-accent hover:border-tavern-accent/60 hover:bg-tavern-accent/10',
@@ -562,7 +529,7 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
                     : <Sparkles className="h-3.5 w-3.5" />}
                   生成方向
                 </button>
-                {directionsError && <p className="mt-1 text-[10px] text-tavern-danger">{directionsError}</p>}
+                {directionsError && <p className="mt-1 text-[0.8125rem] text-tavern-danger">{directionsError}</p>}
               </div>
           )}
 
@@ -572,7 +539,7 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
             && !isStreaming
             && !isUser
             && !isFree
-            && !!mainContent
+            && !!bodyContent
             && (message.dialogueDirections?.length ?? 0) > 0
             && message.dialogueDirections && (
               <DialogueDirectionCard
@@ -583,7 +550,6 @@ export const GroupChatMessage = React.memo(function GroupChatMessage({
                 scope="group"
               />
             )}
-        </div>
         </div>
 
         {/* 对侧占位：预留头像宽度，使左右气泡对齐在同一中间列 */}

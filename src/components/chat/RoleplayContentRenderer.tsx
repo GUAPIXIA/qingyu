@@ -43,6 +43,12 @@ function MarkdownAudio({ src }: { src?: string }) {
 
 const markdownComponents = { img: MarkdownImage, a: MarkdownLink, audio: MarkdownAudio }
 
+/* 修复 C3：提供点击放大时，Markdown 图片可键盘聚焦并 Enter/Space 触发 */
+const activatableMarkdownComponents = {
+  ...markdownComponents,
+  img: (props: { src?: string; alt?: string }) => <MarkdownImage {...props} activatable />,
+}
+
 /** 行内 Markdown 子集：粗体/斜体/删除线/行内代码/链接/换行（无原始 HTML） */
 function InlineMarkdown({ text, mentionNames }: { text: string; mentionNames?: string[] }) {
   if (!text) return null
@@ -339,7 +345,7 @@ export function RoleplayContentRenderer({
             ...mentionHighlightPlugins,
           ]}
           rehypePlugins={[rehypeHighlight]}
-          components={markdownComponents}
+          components={onImageClick ? activatableMarkdownComponents : markdownComponents}
         >
           {narrativeText}
         </ReactMarkdown>

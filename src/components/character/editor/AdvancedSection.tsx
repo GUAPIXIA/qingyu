@@ -103,7 +103,7 @@ export function AdvancedSection(props: AdvancedSectionProps) {
 
         {/* 分组：对话开场 */}
             <div className="flex items-center gap-2 pt-1">
-              <span className="text-[11px] font-semibold text-tavern-accent tracking-wider px-2 py-0.5 rounded-md bg-tavern-accent-soft">对话开场</span>
+              <span className="text-[0.6875rem] font-semibold text-tavern-accent tracking-wider px-2 py-0.5 rounded-md bg-tavern-accent-soft">对话开场</span>
               <div className="flex-1 h-px bg-tavern-border-soft" />
             </div>
 

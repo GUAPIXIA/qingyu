@@ -77,7 +77,7 @@ export function McpServerFormModal({ editingId, form, setForm, onSave, onClose }
               )
             })}
           </div>
-          <p className="mt-1 text-[11px] text-tavern-text-muted">SSE 传输后端暂未实现，选择后将无法连接，已暂时禁用。</p>
+          <p className="mt-1 text-[0.6875rem] text-tavern-text-muted">SSE 传输后端暂未实现，选择后将无法连接，已暂时禁用。</p>
         </div>
 
         {/* stdio 模式字段 */}

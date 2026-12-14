@@ -445,6 +445,14 @@ const windowControlsApi = {
     ipcRenderer.on('window:state', handler)
     return () => { ipcRenderer.removeListener('window:state', handler) }
   },
+  // 修复 M11：上报解析后的明暗主题（主进程持久化，供下次启动选择窗口背景色）
+  setTheme: (theme: 'light' | 'dark') => ipcRenderer.invoke('window:set-theme', theme),
+  // 修复 H1：原生应用菜单命令转发给渲染层
+  onMenuCommand: (listener: (command: unknown) => void) => {
+    const handler = (_event: unknown, command: unknown) => listener(command)
+    ipcRenderer.on('menu:command', handler)
+    return () => { ipcRenderer.removeListener('menu:command', handler) }
+  },
 }
 
 contextBridge.exposeInMainWorld('qingyuWindowControls', windowControlsApi)

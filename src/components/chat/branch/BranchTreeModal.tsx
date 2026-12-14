@@ -31,6 +31,7 @@ import { useGroupChatStore } from '../../../store/useGroupChatStore'
 import { useCharacterStore } from '../../../store/useCharacterStore'
 import { Modal } from '../../common/Modal'
 import { cn } from '../../../lib/utils'
+import { useOverlayRegistration } from '../../../lib/overlayRegistry'
 import { formatTime } from '../../../utils/format'
 import { BRANCH_COLOR_META, getRailColumnWidth } from './branchColors'
 import { BranchRailCell } from './BranchRailCell'
@@ -406,7 +407,7 @@ function BranchTreeDialog({
               <h2 className="text-sm font-semibold text-tavern-text truncate">
                 {ownerName} · 剧情分支树
               </h2>
-              <p className="text-[11px] text-tavern-text-muted">
+              <p className="text-[0.6875rem] text-tavern-text-muted">
                 {forest.roots.length} 条时间线 · {sessions.length} 个对话分支
                 {forest.totalCheckpoints > 0 ? ` · ${forest.totalCheckpoints} 个存档点` : ''}
               </p>
@@ -415,7 +416,7 @@ function BranchTreeDialog({
 
           <div className="flex items-center gap-1.5 flex-wrap">
             {forest.roots.length > 1 && (
-              <div className="inline-flex items-center rounded-lg border border-tavern-border-soft bg-tavern-bg-soft p-0.5 text-[11px]">
+              <div className="inline-flex items-center rounded-lg border border-tavern-border-soft bg-tavern-bg-soft p-0.5 text-[0.6875rem]">
                 <button
                   type="button"
                   onClick={() => setScope('current-tree')}
@@ -506,7 +507,7 @@ function BranchTreeDialog({
                   return (
                     <section key={tree.rootId} aria-label={`时间线 ${tree.rootTitle}`}>
                       {showTreeHeader && (
-                        <div className="px-4 py-1.5 text-[11px] font-medium text-tavern-text-muted bg-tavern-bg-soft/80 border-b border-tavern-border-soft/60 flex items-center justify-between">
+                        <div className="px-4 py-1.5 text-[0.6875rem] font-medium text-tavern-text-muted bg-tavern-bg-soft/80 border-b border-tavern-border-soft/60 flex items-center justify-between">
                           <span className="truncate">
                             时间线 {treeIdx + 1} · {tree.rootTitle}
                           </span>
@@ -567,7 +568,7 @@ function BranchTreeDialog({
                                     <div className="flex items-center gap-1.5 min-w-0">
                                       <span
                                         className={cn(
-                                          'text-[13px] truncate',
+                                          'text-[0.8125rem] truncate',
                                           isCurrentSession
                                             ? 'font-semibold text-tavern-text'
                                             : 'font-medium text-tavern-text',
@@ -576,14 +577,14 @@ function BranchTreeDialog({
                                         {row.session.title}
                                       </span>
                                       {isCurrentSession && (
-                                        <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium bg-tavern-accent text-white leading-none">
+                                        <span className="shrink-0 px-1.5 py-0.5 rounded text-[0.625rem] font-medium bg-tavern-accent text-white leading-none">
                                           当前
                                         </span>
                                       )}
                                       {row.session.branchNote?.trim() && (
                                         <span
                                           className={cn(
-                                            'shrink-0 max-w-[140px] truncate px-1.5 py-0.5 rounded border text-[10px] leading-none',
+                                            'shrink-0 max-w-[140px] truncate px-1.5 py-0.5 rounded border text-[0.625rem] leading-none',
                                             colorMeta.badge,
                                           )}
                                         >
@@ -591,12 +592,12 @@ function BranchTreeDialog({
                                         </span>
                                       )}
                                       {compareSlot && (
-                                        <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium bg-tavern-accent/15 text-tavern-accent leading-none">
+                                        <span className="shrink-0 px-1.5 py-0.5 rounded text-[0.625rem] font-medium bg-tavern-accent/15 text-tavern-accent leading-none">
                                           对比 {compareSlot}
                                         </span>
                                       )}
                                     </div>
-                                    <div className="flex items-center gap-1.5 text-[11px] text-tavern-text-muted mt-0.5 min-w-0">
+                                    <div className="flex items-center gap-1.5 text-[0.6875rem] text-tavern-text-muted mt-0.5 min-w-0">
                                       <span className="shrink-0 tabular-nums">{row.floor} 楼</span>
                                       {row.session.memoryEnabled && Boolean(row.session.memory?.trim()) && (
                                         <span
@@ -614,7 +615,7 @@ function BranchTreeDialog({
 
                                   {/* 右侧时间 + 悬停轻量操作图标 */}
                                   <div className="shrink-0 flex items-center gap-1">
-                                    <span className="text-[11px] text-tavern-text-muted tabular-nums group-hover:hidden">
+                                    <span className="text-[0.6875rem] text-tavern-text-muted tabular-nums group-hover:hidden">
                                       {formatTime(row.session.updatedAt)}
                                     </span>
                                     <div
@@ -679,11 +680,11 @@ function BranchTreeDialog({
                                     <span className="text-xs font-medium text-tavern-text truncate">
                                       {row.checkpoint.label}
                                     </span>
-                                    <span className="shrink-0 text-[11px] text-tavern-text-muted tabular-nums">
+                                    <span className="shrink-0 text-[0.6875rem] text-tavern-text-muted tabular-nums">
                                       第 {row.floor} 楼
                                     </span>
                                     {row.preview && (
-                                      <span className="text-[11px] text-tavern-text-muted truncate opacity-80 hidden sm:inline">
+                                      <span className="text-[0.6875rem] text-tavern-text-muted truncate opacity-80 hidden sm:inline">
                                         {row.preview}
                                       </span>
                                     )}
@@ -695,7 +696,7 @@ function BranchTreeDialog({
                                     <button
                                       type="button"
                                       onClick={() => void handleForkCheckpoint(row.session, row.checkpoint!)}
-                                      className="hidden group-hover:inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] text-tavern-text-soft hover:text-tavern-accent hover:bg-tavern-bg-card transition-colors"
+                                      className="hidden group-hover:inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[0.6875rem] text-tavern-text-soft hover:text-tavern-accent hover:bg-tavern-bg-card transition-colors"
                                       title="从此存档点分叉"
                                     >
                                       <GitBranch className="w-3 h-3" />
@@ -706,7 +707,7 @@ function BranchTreeDialog({
                               )}
 
                               {row.kind === 'fork' && (
-                                <div className="flex-1 min-w-0 flex items-center gap-1.5 pl-1.5 text-[11px] text-tavern-text-muted">
+                                <div className="flex-1 min-w-0 flex items-center gap-1.5 pl-1.5 text-[0.6875rem] text-tavern-text-muted">
                                   <GitBranch className="w-3 h-3 shrink-0 opacity-75" />
                                   <span className="shrink-0 font-medium text-tavern-text-soft tabular-nums">
                                     第 {row.floor} 楼分叉
@@ -767,7 +768,7 @@ function BranchTreeDialog({
         </div>
 
         {/* 轻量底栏说明 */}
-        <footer className="shrink-0 flex items-center justify-between gap-2 px-4 py-2 border-t border-tavern-border-soft bg-tavern-bg-card text-[11px] text-tavern-text-muted">
+        <footer className="shrink-0 flex items-center justify-between gap-2 px-4 py-2 border-t border-tavern-border-soft bg-tavern-bg-card text-[0.6875rem] text-tavern-text-muted">
           <span className="truncate">
             点击分支立即切换 · 点击分叉点直跳对应楼层 · 悬停行可分叉或对比
           </span>
@@ -937,6 +938,8 @@ export function BranchTreeModal({
   initialFocusSessionId,
   onCreateNewTimeline,
 }: BranchTreeModalProps) {
+  // 修复 M13：显式登记弹层
+  useOverlayRegistration(open)
   const sessions = useChatStore((s) => s.sessions)
   const currentSessionId = useChatStore((s) => s.currentSessionId)
   const switchSession = useChatStore((s) => s.switchSession)

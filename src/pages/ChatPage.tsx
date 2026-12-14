@@ -54,27 +54,28 @@ const BranchTreeModal = lazy(() =>
 )
 
 export function ImageGenerationPlaceholder({ stage }: { stage: ImageGenerationStage }) {
+  // 修复 M7：不绑定具体后端名（ComfyUI 只是可选实现之一）
   const label = stage === 'prompting'
     ? '正在分析场景并生成提示词'
-    : 'ComfyUI 正在生成图片'
+    : '正在生成图片'
   return (
     <div className="px-4 pb-4 pt-1 animate-fade-in-up">
       <div
         role="status"
         aria-label={label}
         aria-live="polite"
-        className="mx-auto flex max-w-sm items-center gap-3 rounded-2xl border border-tavern-accent/25 bg-tavern-bg-card/90 p-3 shadow-[0_12px_34px_rgba(24,20,38,0.12)] backdrop-blur"
+        className="mx-auto flex max-w-sm items-center gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--color-accent)_25%,transparent)] bg-tavern-bg-card p-3 shadow-[0_12px_34px_rgba(24,20,38,0.12)]"
       >
         <div
           data-testid="image-generation-icon"
           className="relative grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-lg border border-tavern-border-soft bg-tavern-bg-soft"
         >
-          <div className="absolute inset-0 animate-pulse bg-gradient-to-br from-tavern-accent/5 via-transparent to-tavern-accent/15" />
-          <ImageIcon className="relative h-5 w-5 text-tavern-accent/65" aria-hidden />
+          <div className="absolute inset-0 animate-pulse bg-gradient-to-br from-[color-mix(in_srgb,var(--color-accent)_5%,transparent)] via-transparent to-[color-mix(in_srgb,var(--color-accent)_15%,transparent)]" />
+          <ImageIcon className="relative h-5 w-5 text-tavern-accent" aria-hidden />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-tavern-accent shadow-[0_0_0_4px_rgba(180,126,74,0.12)]" />
+            <span className="h-1.5 w-1.5 rounded-full bg-tavern-accent shadow-[0_0_0_4px_color-mix(in_srgb,var(--color-accent)_12%,transparent)]" />
             <p className="text-sm font-medium text-tavern-text">{label}</p>
           </div>
           <p className="mt-1 text-xs text-tavern-text-muted">

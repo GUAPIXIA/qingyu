@@ -231,7 +231,7 @@ describe('ChatPage 冒烟测试', () => {
       },
     } as any)
     renderPage()
-    expect(await screen.findByRole('status', { name: 'ComfyUI 正在生成图片' })).toBeTruthy()
+    expect(await screen.findByRole('status', { name: '正在生成图片' })).toBeTruthy()
   })
 
   it('生图加载圈显示在卡片右侧，而不是叠在左侧图片图标上', async () => {

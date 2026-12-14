@@ -26,6 +26,13 @@ vi.mock('../../../features/group-chat/groupInitRunner', () => ({
   cancelGroupInitGeneration: runner.cancelGroupInitGeneration,
 }))
 
+// 修复 M1 后二次确认走应用内 confirm 通道（useConfirmStore），不再用 window.confirm
+const confirmMock = vi.hoisted(() => vi.fn<(options?: unknown) => Promise<boolean>>())
+vi.mock('../../../store/useConfirmStore', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../store/useConfirmStore')>()
+  return { ...actual, confirm: confirmMock }
+})
+
 const PROFILE: ConnectionProfile = {
   id: 'profile-1',
   name: '测试连接',
@@ -99,6 +106,8 @@ beforeEach(() => {
     insertNarrationMessage: vi.fn().mockResolvedValue(undefined),
   })
   useToastStore.setState({ toasts: [] })
+  confirmMock.mockReset()
+  confirmMock.mockResolvedValue(true)
   setApiConfigured(true)
 })
 
@@ -230,19 +239,20 @@ describe('GroupInitPreambleModal 共同场景生成', () => {
     const textarea = await screen.findByRole('textbox', { name: '共同场景正文' })
     fireEvent.change(textarea, { target: { value: '用户手改正文' } })
 
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    // 第一次：确认对话框取消 → 不重新生成
+    confirmMock.mockResolvedValue(false)
     fireEvent.click(screen.getByRole('button', { name: '重新生成' }))
-    expect(confirmSpy).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1))
     expect(runner.generateGroupPreamble).toHaveBeenCalledTimes(1)
 
-    confirmSpy.mockReturnValue(true)
+    // 第二次：确认 → 重新生成，且 attemptId 更新
+    confirmMock.mockResolvedValue(true)
     fireEvent.click(screen.getByRole('button', { name: '重新生成' }))
     await waitFor(() => expect(runner.generateGroupPreamble).toHaveBeenCalledTimes(2))
     const [first, second] = runner.generateGroupPreamble.mock.calls
     expect(first[0].attemptId).toBeTruthy()
     expect(second[0].attemptId).toBeTruthy()
     expect(first[0].attemptId).not.toBe(second[0].attemptId)
-    confirmSpy.mockRestore()
   })
 
   it('生成失败时 toast 提示并可重新生成，未生成正文时不可应用', async () => {

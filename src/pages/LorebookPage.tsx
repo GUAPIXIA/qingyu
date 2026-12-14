@@ -603,6 +603,7 @@ export function LorebookPage() {
                   </div>
                   <div onClick={(e) => e.stopPropagation()}>
                     <Toggle
+                      label={`启用世界书：${lb.name}`}
                       checked={lb.enabled}
                       onChange={(v) => updateLorebook(lb.id, { enabled: v })}
                     />
@@ -674,11 +675,15 @@ export function LorebookPage() {
                       </div>
                     </div>
                     <div className="flex items-center gap-2 pt-6">
-                      <span className="text-sm text-tavern-text-soft">启用</span>
-                      <Toggle
-                        checked={selected.enabled}
-                        onChange={(v) => updateLorebook(selected.id, { enabled: v })}
-                      />
+                      {/* 修复 L3：label 包裹「启用」文本与开关（删除按钮留在 label 外） */}
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <span className="text-sm text-tavern-text-soft">启用</span>
+                        <Toggle
+                          label="启用世界书"
+                          checked={selected.enabled}
+                          onChange={(v) => updateLorebook(selected.id, { enabled: v })}
+                        />
+                      </label>
                       <button
                         className="btn-danger"
                         onClick={() => setDeleteId(selected.id)}
@@ -879,6 +884,7 @@ export function LorebookPage() {
                             <div className="flex items-center gap-1 shrink-0">
                               <div onClick={(e) => e.stopPropagation()}>
                                 <Toggle
+                                  label={`启用条目：${entry.keywords?.join('、') || entry.id}`}
                                   checked={entry.enabled}
                                   onChange={(v) => {
                                     const entries = selected.entries.map((e) =>

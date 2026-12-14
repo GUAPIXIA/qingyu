@@ -6,6 +6,7 @@ import { SectionCard } from '../../components/common/SettingsShared'
 import { whenIdle } from '../../lib/localModelUpdates'
 import { SEMANTIC_LABELS } from '../../lib/semanticLabels'
 import { cn } from '../../lib/utils'
+import { useOverlayRegistration } from '../../lib/overlayRegistry'
 
 interface Props {
   settings: Settings
@@ -49,6 +50,9 @@ export function LocalModelsSection({ settings, updateSettings, embedded = false 
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
   const [uninstalling, setUninstalling] = useState<InstalledLocalModel | null>(null)
   const [installingCandidate, setInstallingCandidate] = useState<LocalModelCatalogItem | null>(null)
+  // 修复 M13：显式登记弹层（卸载确认 / 安装确认）
+  useOverlayRegistration(uninstalling !== null)
+  useOverlayRegistration(installingCandidate !== null)
   const [removeIndexes, setRemoveIndexes] = useState(true)
   const [uninstallImpact, setUninstallImpact] = useState<LocalModelUninstallImpact | null>(null)
   const preferences = settings.localModels ?? { retrievalMode: 'auto' as const, autoIndex: true, updatePolicy: 'auto' as const, idleOnly: true, batchSize: 8 }

@@ -174,7 +174,7 @@ describe('GroupChatMessage', () => {
 
       expect(bubble?.classList.contains('bg-tavern-bg-card')).toBe(true)
       expect(bubble?.classList.contains('border-tavern-border')).toBe(true)
-      expect(bubble?.classList.contains('text-slate-900')).toBe(true)
+      expect(bubble?.classList.contains('text-tavern-text')).toBe(true)
       expect(bubble?.classList.contains('border-l-[3px]')).toBe(false)
     })
 
@@ -185,7 +185,7 @@ describe('GroupChatMessage', () => {
       const { container } = render(<GroupChatMessage message={msg} memberIndex={0} />)
 
       expect(container.textContent).toContain('这是最终回复')
-      expect(container.textContent).toContain('💭 内心想法')
+      expect(container.textContent).toContain('内心想法')
       expect(container.textContent).not.toContain('先检查前文线索')
       fireEvent.click(container.querySelector('[aria-label="展开思考内容"]') as HTMLButtonElement)
       expect(container.textContent).toContain('先检查前文线索')
@@ -219,7 +219,7 @@ describe('GroupChatMessage', () => {
       expect(container.querySelector('[aria-label="收起思考内容"]')).toBeTruthy()
     })
 
-    it('只有内心想法而没有正文时仍可收起', () => {
+    it('只有内心想法而没有正文时仍可收起且显示与单聊一致的占位提示', () => {
       const char = createCharacter({ id: 'char-1', name: 'Alice' })
       useCharacterStore.setState({ characters: [char] })
       useSettingsStore.setState((state) => ({
@@ -232,11 +232,51 @@ describe('GroupChatMessage', () => {
       const collapseButton = container.querySelector('[aria-label="收起思考内容"]') as HTMLButtonElement
       expect(collapseButton).toBeTruthy()
       expect(container.textContent).toContain('尚未生成正文的内心想法')
+      expect(container.textContent).toContain('内容已在"内心想法"中展开')
 
       fireEvent.click(collapseButton)
 
       expect(container.querySelector('[aria-label="展开思考内容"]')).toBeTruthy()
       expect(container.textContent).not.toContain('尚未生成正文的内心想法')
+    })
+
+    it('流式仅输出 thought 阶段不显示空消息占位并保留流式光标', () => {
+      const char = createCharacter({ id: 'char-1', name: 'Alice' })
+      useCharacterStore.setState({ characters: [char] })
+
+      const msg = createMessage({ content: '<thought>流式思考中...' })
+      const { container } = render(
+        <GroupChatMessage message={msg} memberIndex={0} isStreamingMessage={true} />,
+      )
+
+      expect(container.textContent).toContain('内心想法')
+      expect(container.textContent).not.toContain('流式思考中...')
+      expect(container.textContent).not.toContain('内容已在"内心想法"中展开')
+      expect(container.querySelector('.typing-cursor')).toBeTruthy()
+    })
+
+    it('显示译文时剥离译文中残留的 thought 标签，清洗为空时回退原文正文', () => {
+      const char = createCharacter({ id: 'char-1', name: 'Alice' })
+      useCharacterStore.setState({ characters: [char] })
+
+      const msgWithThoughtInTranslation = createMessage({
+        content: '<thought>原心理</thought>Original body',
+        translation: '<thought>译文残留思考</thought>翻译后的正文',
+        _showTranslation: true,
+      })
+      const first = render(<GroupChatMessage message={msgWithThoughtInTranslation} memberIndex={0} />)
+      expect(first.container.textContent).toContain('翻译后的正文')
+      expect(first.container.textContent).not.toContain('译文残留思考')
+      first.unmount()
+
+      const msgOnlyThoughtInTranslation = createMessage({
+        content: '<thought>原心理</thought>Original body',
+        translation: '<thought>仅有思考没有译文正文</thought>',
+        _showTranslation: true,
+      })
+      const second = render(<GroupChatMessage message={msgOnlyThoughtInTranslation} memberIndex={0} />)
+      expect(second.container.textContent).toContain('Original body')
+      expect(second.container.textContent).not.toContain('仅有思考没有译文正文')
     })
   })
 

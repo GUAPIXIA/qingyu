@@ -11,6 +11,7 @@ import { GenerationPlanningSection } from './settings/GenerationPlanningSection'
 import { UpdaterSection } from './settings/UpdaterSection'
 import { SectionCard, Toggle } from '../components/common/SettingsShared'
 import { ConfirmDialog } from '../components/common/ConfirmDialog'
+import { confirm } from '../store/useConfirmStore'
 import type { CustomFont } from '../../shared/types'
 import { validateProxyUrl } from '../../shared/proxy'
 import {
@@ -286,7 +287,7 @@ export function SettingsPage() {
               onClick={() => scrollTo(s.id)}
               aria-current={activeSection === s.id ? 'page' : undefined}
               className={cn(
-                'inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-[12.5px] whitespace-nowrap transition-colors',
+                'inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-[0.78125rem] whitespace-nowrap transition-colors',
                 activeSection === s.id
                   ? 'bg-tavern-accent-soft text-tavern-accent'
                   : 'text-tavern-text-muted hover:text-tavern-text hover:bg-tavern-bg-hover'
@@ -370,7 +371,7 @@ export function SettingsPage() {
                         <h3 className="text-sm font-semibold text-tavern-text">对话 API 代理</h3>
                         <span
                           className={cn(
-                            'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium',
+                            'shrink-0 rounded-full px-2 py-0.5 text-[0.625rem] font-medium',
                             chatProxyErr
                               ? 'bg-tavern-danger/10 text-tavern-danger'
                               : hasChatProxy
@@ -381,7 +382,7 @@ export function SettingsPage() {
                           {chatProxyErr ? '格式无效' : hasChatProxy ? '已配置' : '直连'}
                         </span>
                       </div>
-                      <p className="mt-0.5 text-[11px] leading-relaxed text-tavern-text-muted">
+                      <p className="mt-0.5 text-[0.6875rem] leading-relaxed text-tavern-text-muted">
                         全局对话请求（聊天、测试连接、模型列表、翻译等）默认经此代理发出，本地地址自动直连
                       </p>
                     </div>
@@ -412,24 +413,25 @@ export function SettingsPage() {
                           {chatProxyErr}
                         </p>
                       ) : (
-                        <p className="mt-1.5 text-[11px] leading-relaxed text-tavern-text-muted">
+                        <p className="mt-1.5 text-[0.6875rem] leading-relaxed text-tavern-text-muted">
                           支持 http://、https://、socks5://，留空直连；单条连接可在「模型 → 对话 API」单独覆盖。
                         </p>
                       )}
                     </div>
-                    <div className="flex items-center justify-between gap-5 py-3.5">
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-tavern-text">代理不可达时自动回退直连</p>
-                        <p className="mt-0.5 text-xs leading-relaxed text-tavern-text-muted">
+                    {/* 修复 L3：整行 label 可点击切换 */}
+                    <label className="flex items-center justify-between gap-5 py-3.5 cursor-pointer">
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium text-tavern-text">代理不可达时自动回退直连</span>
+                        <span className="block mt-0.5 text-xs leading-relaxed text-tavern-text-muted">
                           代理端口未启动或连不上（请求尚未发往上游，不会重复计费）时自动改用直连；关闭后严格仅走代理
-                        </p>
-                      </div>
+                        </span>
+                      </span>
                       <Toggle
                         label="代理不可达时自动回退直连"
                         checked={settings.chatProxyFallbackDirect !== false}
                         onChange={(checked) => updateSettings({ chatProxyFallbackDirect: checked })}
                       />
-                    </div>
+                    </label>
                   </div>
                 </section>
 
@@ -444,7 +446,7 @@ export function SettingsPage() {
                         <h3 className="text-sm font-semibold text-tavern-text">封面下载代理</h3>
                         <span
                           className={cn(
-                            'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium',
+                            'shrink-0 rounded-full px-2 py-0.5 text-[0.625rem] font-medium',
                             hasCoverProxy
                               ? 'bg-tavern-accent-soft text-tavern-accent'
                               : 'bg-tavern-bg-hover text-tavern-text-muted',
@@ -453,7 +455,7 @@ export function SettingsPage() {
                           {hasCoverProxy ? '已配置' : '直连'}
                         </span>
                       </div>
-                      <p className="mt-0.5 text-[11px] leading-relaxed text-tavern-text-muted">
+                      <p className="mt-0.5 text-[0.6875rem] leading-relaxed text-tavern-text-muted">
                         导入角色卡时用于下载远程封面图片，与对话 API 代理相互独立
                       </p>
                     </div>
@@ -475,7 +477,7 @@ export function SettingsPage() {
                         }}
                         placeholder="http://127.0.0.1:7890"
                       />
-                      <p className="mt-1.5 text-[11px] leading-relaxed text-tavern-text-muted">
+                      <p className="mt-1.5 text-[0.6875rem] leading-relaxed text-tavern-text-muted">
                         导入角色卡时通过代理服务器下载封面图片，留空则直连。格式如 http://127.0.0.1:7890
                       </p>
                     </div>
@@ -486,7 +488,7 @@ export function SettingsPage() {
                           同时尝试直连与代理下载，先成功者优先；代理未启动时自动走直连
                         </p>
                       </div>
-                      <span className="shrink-0 rounded-full bg-tavern-success/10 px-2 py-1 text-[10px] font-semibold text-tavern-success">
+                      <span className="shrink-0 rounded-full bg-tavern-success/10 px-2 py-1 text-[0.625rem] font-semibold text-tavern-success">
                         始终开启
                       </span>
                     </div>
@@ -518,8 +520,15 @@ export function SettingsPage() {
               导入备份
             </button>
             <button
-              onClick={() => {
-                if (confirm('确定要重置所有设置为默认值吗？此操作不会影响角色、会话等数据。')) {
+              onClick={async () => {
+                // 修复 M1：原生 confirm 换成应用内全局确认通道（样式/焦点/Esc 一致）
+                const ok = await confirm({
+                  title: '重置设置',
+                  message: '确定要重置所有设置为默认值吗？此操作不会影响角色、会话等数据。',
+                  confirmText: '重置',
+                  danger: true,
+                })
+                if (ok) {
                   const defaults = getDefaultSettings()
                   // 保留用户的 connectionProfiles 和 API 密钥
                   defaults.connectionProfiles = settings.connectionProfiles

@@ -231,7 +231,7 @@ export function PersonasPage() {
                       <div className="flex items-center gap-2">
                         <span className="font-medium text-tavern-text truncate">{p.name}</span>
                         {settings.activePersonaId === p.id && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] bg-tavern-accent/20 text-tavern-accent shrink-0">当前</span>
+                          <span className="px-1.5 py-0.5 rounded text-[0.625rem] bg-tavern-accent/20 text-tavern-accent shrink-0">当前</span>
                         )}
                         {settings.defaultPersonaId === p.id && (
                           <span className="flex items-center gap-0.5 px-1.5 py-0.5 rounded text-xs bg-tavern-warning/15 text-tavern-warning shrink-0">

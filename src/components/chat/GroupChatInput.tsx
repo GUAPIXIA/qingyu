@@ -194,14 +194,14 @@ export function GroupChatInput({ group, replyTo, onCancelReply }: GroupChatInput
     <div className="bg-transparent px-4 pb-3 pt-2">
       <div className="mx-auto w-full" style={{ maxWidth: `${messageWidth}px` }}>
       <div className="mb-2 flex min-h-8 items-center gap-2 overflow-x-auto whitespace-nowrap rounded-xl border border-tavern-border-soft bg-tavern-bg-card px-2 py-1.5 shadow-sm">
-        <span className="shrink-0 text-[10px] font-medium text-tavern-text-muted">发送后</span>
+        <span className="shrink-0 text-[0.8125rem] font-medium text-tavern-text-muted">发送后</span>
         <label className="relative shrink-0">
           <select
             aria-label="发送后回复规则"
             value={group.chatMode}
             disabled={isStreaming}
             onChange={(event) => void changeMode(event.target.value as GroupChat['chatMode'])}
-            className="h-7 appearance-none rounded-lg border border-tavern-border-soft bg-tavern-bg px-2.5 pr-7 text-[11px] font-medium text-tavern-text-soft outline-none transition-colors hover:border-tavern-border focus:border-tavern-accent disabled:opacity-50"
+            className="h-7 appearance-none rounded-lg border border-tavern-border-soft bg-tavern-bg px-2.5 pr-7 text-[0.8125rem] font-medium text-tavern-text-soft outline-none transition-colors hover:border-tavern-border focus:border-tavern-accent disabled:opacity-50"
           >
             {(Object.entries(MODE_LABELS) as [GroupChat['chatMode'], string][]).map(([mode, label]) => (
               <option key={mode} value={mode}>{label}</option>
@@ -217,7 +217,7 @@ export function GroupChatInput({ group, replyTo, onCancelReply }: GroupChatInput
               value={selectedTarget?.id ?? ''}
               disabled={isStreaming || members.length === 0}
               onChange={(event) => setTargetCharId(event.target.value || null)}
-              className="h-7 max-w-40 appearance-none rounded-lg border border-tavern-accent/25 bg-tavern-accent-soft px-2.5 pr-7 text-[11px] font-medium text-tavern-accent outline-none disabled:opacity-50"
+              className="h-7 max-w-40 appearance-none rounded-lg border border-tavern-accent/25 bg-tavern-bg px-2.5 pr-7 text-[0.8125rem] font-medium text-tavern-accent outline-none disabled:opacity-50"
             >
               {members.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
             </select>
@@ -226,19 +226,19 @@ export function GroupChatInput({ group, replyTo, onCancelReply }: GroupChatInput
         )}
 
         {group.chatMode === 'polling' && (
-          <span className="shrink-0 text-[10px] text-tavern-text-muted">
+          <span className="shrink-0 text-[0.8125rem] text-tavern-text-muted">
             下一位 <b className="font-medium text-tavern-text-soft">{nextSpeaker?.name ?? '等待成员'}</b>
           </span>
         )}
         {group.chatMode === 'polling' && group.autoMode && (
           // D2 已拍板：「连续 N 轮」按每次接力（burst）计算——新用户消息开启新段、计数重置；
           // x = 本段已用 AI 轮次，与 groupScheduling 的 per-burst 计数同口径
-          <span className="shrink-0 rounded-full bg-tavern-success/10 px-2 py-0.5 text-[10px] font-medium text-tavern-success">每次接力最多 {group.maxRounds} 轮 · 本段已用 {usedRounds}/{group.maxRounds}</span>
+          <span className="shrink-0 rounded-full bg-tavern-success/10 px-2 py-0.5 text-[0.8125rem] font-medium text-tavern-success">每次接力最多 {group.maxRounds} 轮 · 本段已用 {usedRounds}/{group.maxRounds}</span>
         )}
-        {group.chatMode === 'free' && <span className="shrink-0 text-[10px] text-tavern-text-muted">可由多人回应</span>}
+        {group.chatMode === 'free' && <span className="shrink-0 text-[0.8125rem] text-tavern-text-muted">可由多人回应</span>}
 
         <span aria-hidden="true" className="mx-1 h-4 w-px shrink-0 bg-tavern-border-soft" />
-        <span className="shrink-0 text-[10px] font-medium text-tavern-text-muted">立即接话</span>
+        <span className="shrink-0 text-[0.8125rem] font-medium text-tavern-text-muted">立即接话</span>
         {members.map((member) => {
           const isTriggering = triggeringCharId === member.id
           const avatar = member.avatar || charAssetUrl(member.id, 'avatar', member.updatedAt)
@@ -251,31 +251,31 @@ export function GroupChatInput({ group, replyTo, onCancelReply }: GroupChatInput
               title={`让 ${member.name}根据当前对话立即接话`}
               onClick={() => void handleImmediateReply(member.id)}
               className={cn(
-                'group flex h-7 max-w-44 shrink-0 items-center gap-1.5 rounded-full border px-1.5 pr-2 text-[11px] transition-all',
+                'group flex h-7 max-w-44 shrink-0 items-center gap-1.5 rounded-full border px-1.5 pr-2 text-[0.8125rem] transition-all',
                 isTriggering
-                  ? 'border-tavern-accent/40 bg-tavern-accent-soft text-tavern-accent'
+                  ? 'border-tavern-accent/40 bg-tavern-accent-soft text-tavern-accent-hover dark:text-tavern-accent'
                   : 'border-tavern-border-soft bg-tavern-bg text-tavern-text-soft hover:border-tavern-accent/35 hover:text-tavern-accent',
                 (isStreaming || triggeringCharId !== null) && !isTriggering && 'opacity-45',
               )}
             >
-              <span className="grid h-[18px] w-[18px] shrink-0 place-items-center overflow-hidden rounded-full bg-tavern-bg-hover text-[9px] font-bold">
-                {avatar ? <img src={avatar} alt="" className="h-full w-full object-cover" /> : member.name[0]}
+              <span className="grid h-[18px] w-[18px] shrink-0 place-items-center overflow-hidden rounded-full bg-tavern-bg-hover text-[0.8125rem] font-bold">
+                {avatar ? <img src={avatar} alt={member.name} className="h-full w-full object-cover" /> : member.name[0]}
               </span>
               <span className="truncate">{isTriggering ? '生成中' : member.name}</span>
               {isTriggering
                 ? <LoaderCircle className="h-3 w-3 shrink-0 animate-spin" />
-                : <Play className="h-2.5 w-2.5 shrink-0 opacity-45 transition-opacity group-hover:opacity-100" />}
+                : <Play className="h-2.5 w-2.5 shrink-0 opacity-45 transition-opacity group-hover:opacity-100" aria-hidden />}
             </button>
           )
         })}
       </div>
 
       {mentionOverride && (
-        <div className="mb-2 flex items-center gap-1.5 text-[10px] text-tavern-text-muted">
+        <div className="mb-2 flex items-center gap-1.5 text-[0.8125rem] text-tavern-text-muted">
           <span>仅本轮由</span>
-          <span className="rounded-full bg-tavern-accent-soft px-2 py-0.5 font-medium text-tavern-accent">{mentionOverride.name}</span>
-          <button type="button" onClick={() => setMentionOverrideId(null)} className="rounded p-0.5 hover:text-tavern-danger" aria-label="取消本轮回复者">
-            <XIcon className="h-3 w-3" />
+          <span className="rounded-full bg-tavern-accent-soft px-2 py-0.5 font-medium text-tavern-accent-hover dark:text-tavern-accent">{mentionOverride.name}</span>
+          <button type="button" onClick={() => setMentionOverrideId(null)} className="rounded p-1.5 hover:text-tavern-danger" aria-label="取消本轮回复者">
+            <XIcon className="h-4 w-4" />
           </button>
         </div>
       )}
@@ -287,8 +287,8 @@ export function GroupChatInput({ group, replyTo, onCancelReply }: GroupChatInput
             return (
               <button key={member.id} type="button" onClick={() => selectMention(member.id)} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors hover:bg-tavern-bg-hover">
                 {avatar
-                  ? <img src={avatar} className="h-5 w-5 rounded-full object-cover" alt="" />
-                  : <span className="grid h-5 w-5 place-items-center rounded-full bg-tavern-bg-hover text-[10px] font-bold">{member.name[0]}</span>}
+                  ? <img src={avatar} className="h-5 w-5 rounded-full object-cover" alt={member.name} />
+                  : <span className="grid h-5 w-5 place-items-center rounded-full bg-tavern-bg-hover text-[0.8125rem] font-bold">{member.name[0]}</span>}
                 <span>{member.name}</span>
               </button>
             )
@@ -299,14 +299,14 @@ export function GroupChatInput({ group, replyTo, onCancelReply }: GroupChatInput
       {replyTo && (
         <div className="mb-2 flex items-center gap-2 rounded-lg border border-tavern-border-soft bg-tavern-bg-soft px-3 py-1.5">
           <Reply className="h-3.5 w-3.5 shrink-0 text-tavern-accent" />
-          <div className="min-w-0 flex-1 text-xs">
-            <span className="font-medium text-tavern-accent">
+          <div className="min-w-0 flex-1 text-[0.8125rem]">
+            <span className="font-medium text-tavern-accent-hover dark:text-tavern-accent">
               {replyTo.characterId === '__user__' ? '用户' : (characters.find((character) => character.id === replyTo.characterId)?.name ?? '未知')}:
             </span>
             <span className="ml-1 truncate text-tavern-text-muted">{replyTo.content.slice(0, 60)}{replyTo.content.length > 60 ? '...' : ''}</span>
           </div>
-          <button type="button" onClick={onCancelReply} className="shrink-0 rounded p-0.5 text-tavern-text-muted transition-colors hover:text-tavern-danger" title="取消引用">
-            <XIcon className="h-3.5 w-3.5" />
+          <button type="button" onClick={onCancelReply} className="shrink-0 rounded p-1.5 text-tavern-text-muted transition-colors hover:text-tavern-danger" title="取消引用" aria-label="取消引用">
+            <XIcon className="h-4 w-4" />
           </button>
         </div>
       )}
@@ -314,9 +314,9 @@ export function GroupChatInput({ group, replyTo, onCancelReply }: GroupChatInput
       {selectedImages.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-1.5">
           {selectedImages.map((image, index) => (
-            <div key={index} className="relative">
-              <img src={image} alt="" className="h-12 w-12 rounded-lg border border-tavern-border-soft object-cover" />
-              <button type="button" onClick={() => setSelectedImages((images) => images.filter((_, imageIndex) => imageIndex !== index))} className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-tavern-danger text-[8px] text-white" aria-label="移除图片">×</button>
+            <div key={index} className="group relative">
+              <img src={image} alt={`待发送图片 ${index + 1}`} className="h-12 w-12 rounded-lg border border-tavern-border-soft object-cover" />
+              <button type="button" onClick={() => setSelectedImages((images) => images.filter((_, imageIndex) => imageIndex !== index))} className="absolute -right-1 -top-1 flex h-7 w-7 items-center justify-center rounded-full bg-tavern-danger text-[0.8125rem] text-white opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100" aria-label={`移除待发送图片 ${index + 1}`}>×</button>
             </div>
           ))}
         </div>
@@ -334,7 +334,7 @@ export function GroupChatInput({ group, replyTo, onCancelReply }: GroupChatInput
             onKeyDown={handleKeyDown}
             placeholder="输入消息…"
             rows={1}
-            className="block w-full resize-none rounded-xl border border-tavern-border-soft bg-tavern-bg px-3 py-2.5 pr-12 text-sm text-tavern-text transition-colors placeholder-tavern-text-muted/60 focus:border-tavern-accent focus:outline-none focus:ring-1 focus:ring-tavern-accent/30"
+            className="block w-full resize-none rounded-xl border border-tavern-border-soft bg-tavern-bg px-3 py-2.5 pr-12 text-sm text-tavern-text transition-colors placeholder:text-tavern-text-muted focus:border-tavern-accent focus:outline-none focus:ring-1 focus:ring-tavern-accent/30"
             style={{ minHeight: '42px', maxHeight: '120px' }}
             onInput={(event) => {
               const element = event.currentTarget
@@ -357,7 +357,7 @@ export function GroupChatInput({ group, replyTo, onCancelReply }: GroupChatInput
         ) : (
           <button type="button" onClick={() => void handleSend()} disabled={!content.trim()} aria-label="发送消息" className={cn(
             'flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-xl transition-colors',
-            content.trim() ? 'bg-tavern-accent text-white hover:bg-tavern-accent/90' : 'cursor-not-allowed bg-tavern-bg-hover text-tavern-text-muted',
+            content.trim() ? 'bg-tavern-accent text-tavern-bg hover:opacity-90' : 'cursor-not-allowed bg-tavern-bg-hover text-tavern-text-muted',
           )}>
             <Send className="h-4 w-4" />
           </button>

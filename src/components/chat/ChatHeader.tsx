@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronDown, Sliders, Users, UserCircle, Plus, Star, Globe2, Compass } from 'lucide-react'
+import { ChevronDown, Sliders, Users, UserCircle, Plus, Star, Globe2, Compass, Check } from 'lucide-react'
 import { useChatStore } from '../../store/useChatStore'
 import { useCharacterStore } from '../../store/useCharacterStore'
 import { charAssetUrl } from '../../utils/asset'
@@ -114,9 +114,9 @@ export function ChatHeader({
                 fallbackClassName="bg-tavern-assistant/20 text-tavern-assistant"
               />
               <div className="min-w-0 text-left">
-                <div className="max-w-[8.5rem] truncate text-sm font-medium text-tavern-text">{getDisplayName(currentCharacter)}</div>
+                <div className="max-w-[8.5rem] truncate text-sm font-medium text-tavern-text" title={getDisplayName(currentCharacter)}>{getDisplayName(currentCharacter)}</div>
                 <div className="whitespace-nowrap text-xs text-tavern-text-muted">
-                  {isStreaming ? '生成中...' : '在线'}
+                  {isStreaming ? '生成中...' : '就绪'}
                 </div>
               </div>
               <ChevronDown className="w-4 h-4 text-tavern-text-muted" />
@@ -186,7 +186,7 @@ export function ChatHeader({
                 // 全局叙事下我方以“旁白”身份参与，头部显示旁白标识而非所选身份
                 if (narrativeMode === 'omniscient') {
                   return (
-                    <span className="session-control__avatar grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full text-indigo-500 dark:text-indigo-300">
+                    <span className="session-control__avatar grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full text-tavern-narrator">
                       <Globe2 aria-label="旁白" />
                     </span>
                   )
@@ -227,7 +227,7 @@ export function ChatHeader({
                 >
                   <UserCircle className="w-4 h-4 text-tavern-text-muted" />
                   不使用身份
-                  {!currentPersonaId && <span className="ml-auto text-tavern-accent text-xs">✓</span>}
+                  {!currentPersonaId && <Check className="ml-auto w-3.5 h-3.5 text-tavern-accent" aria-label="当前选择" />}
                 </button>
                 {personas.map((p) => (
                   <button
@@ -249,7 +249,7 @@ export function ChatHeader({
                         <Star className="w-3 h-3 text-tavern-warning" />
                       </span>
                     )}
-                    {currentPersonaId === p.id && <span className="ml-auto text-tavern-accent text-xs">✓</span>}
+                    {currentPersonaId === p.id && <Check className="ml-auto w-3.5 h-3.5 text-tavern-accent" aria-label="当前选择" />}
                   </button>
                 ))}
               </>

@@ -53,7 +53,7 @@ export function GroupPersonaSwitcher() {
           <span className={cn(
             'session-control__avatar grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full',
             isOmniscient
-              ? 'text-indigo-500 dark:text-indigo-300'
+              ? 'text-tavern-narrator'
               : 'text-tavern-text-muted',
           )}>
             {isOmniscient ? (
@@ -70,7 +70,7 @@ export function GroupPersonaSwitcher() {
       }
     >
       <div className="px-3 pb-1.5 pt-2">
-        <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-tavern-text-muted">以谁的身份参与本会话</p>
+        <p className="text-[0.625rem] font-medium uppercase tracking-[0.12em] text-tavern-text-muted">以谁的身份参与本会话</p>
       </div>
       <button
         type="button"
@@ -86,7 +86,7 @@ export function GroupPersonaSwitcher() {
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate">不使用身份</span>
-          <span className="block text-[10px] text-tavern-text-muted">显示为“用户”</span>
+          <span className="block text-[0.625rem] text-tavern-text-muted">显示为“用户”</span>
         </span>
         {!effectivePersonaId && <span className="text-xs">✓</span>}
       </button>
@@ -113,7 +113,7 @@ export function GroupPersonaSwitcher() {
               <span className="truncate">{persona.name}</span>
               {defaultPersonaId === persona.id && <Star className="h-3 w-3 shrink-0 text-tavern-warning" aria-label="默认身份" />}
             </span>
-            {persona.description && <span className="block truncate text-[10px] text-tavern-text-muted">{persona.description}</span>}
+            {persona.description && <span className="block truncate text-[0.625rem] text-tavern-text-muted">{persona.description}</span>}
           </span>
           {effectivePersonaId === persona.id && <span className="text-xs">✓</span>}
         </button>

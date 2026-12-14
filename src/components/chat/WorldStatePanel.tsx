@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Database, Globe2, Save, X } from 'lucide-react'
 import type { MemoryFact, MemoryFactRecord } from '../../../shared/types'
 import { cn } from '../../lib/utils'
+import { useOverlayRegistration } from '../../lib/overlayRegistry'
 import { isMemoryFact, memoryFactToText } from '../../../shared/chat-core/memory'
 
 interface WorldStateSession {
@@ -27,6 +28,8 @@ export function WorldStatePanel({
   onSaveWorldState,
   isStreaming,
 }: WorldStatePanelProps) {
+  // 修复 M13：显式登记弹层
+  useOverlayRegistration(open)
   const [draft, setDraft] = useState(session?.memoryCurrentState ?? '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -114,7 +117,7 @@ export function WorldStatePanel({
                   <label htmlFor="world-state-editor" className="flex items-center gap-1.5 text-xs font-medium text-tavern-text-soft">
                     <Database className="h-3.5 w-3.5 text-tavern-accent" />当前局势
                   </label>
-                  <span className="text-[10px] tabular-nums text-tavern-text-muted">{draft.length}/6000</span>
+                  <span className="text-[0.625rem] tabular-nums text-tavern-text-muted">{draft.length}/6000</span>
                 </div>
                 <textarea
                   id="world-state-editor"
@@ -125,7 +128,7 @@ export function WorldStatePanel({
                   className="min-h-32 w-full resize-y rounded-xl border border-tavern-border-soft bg-tavern-bg/60 px-3 py-2.5 text-xs leading-relaxed text-tavern-text outline-none transition-colors placeholder:text-tavern-text-muted/60 focus:border-tavern-accent"
                 />
                 {!session?.memoryEnabled && (
-                  <p className="mt-2 rounded-lg border border-tavern-warning/20 bg-tavern-warning/10 px-2.5 py-2 text-[11px] leading-relaxed text-tavern-text-muted">
+                  <p className="mt-2 rounded-lg border border-tavern-warning/20 bg-tavern-warning/10 px-2.5 py-2 text-[0.6875rem] leading-relaxed text-tavern-text-muted">
                     状态可以保存；开启长记忆后，它才会持续注入 AI 上下文并由摘要自动更新。
                   </p>
                 )}
@@ -144,18 +147,18 @@ export function WorldStatePanel({
               <section className="mt-4">
                 <div className="mb-2 flex items-center justify-between gap-3 text-xs font-medium text-tavern-text-soft">
                   <span>活跃事实</span>
-                  <span className="text-[10px] font-normal text-tavern-text-muted">{activeFacts.length > 0 ? `显示前 ${activeFacts.length} 条` : '暂无'}</span>
+                  <span className="text-[0.625rem] font-normal text-tavern-text-muted">{activeFacts.length > 0 ? `显示前 ${activeFacts.length} 条` : '暂无'}</span>
                 </div>
                 {activeFacts.length > 0 ? (
                   <div className="space-y-1.5">
                     {activeFacts.map((fact, index) => (
-                      <div key={isMemoryFact(fact) ? fact.id : `${index}-${fact}`} className="rounded-lg border border-tavern-border-soft bg-tavern-bg-hover/50 px-2.5 py-2 text-[11px] leading-relaxed text-tavern-text-muted">
+                      <div key={isMemoryFact(fact) ? fact.id : `${index}-${fact}`} className="rounded-lg border border-tavern-border-soft bg-tavern-bg-hover/50 px-2.5 py-2 text-[0.6875rem] leading-relaxed text-tavern-text-muted">
                         {isMemoryFact(fact) ? memoryFactToText(fact as MemoryFact) : fact}
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="rounded-lg border border-dashed border-tavern-border-soft px-3 py-4 text-center text-[11px] text-tavern-text-muted">长记忆总结后，关键事实会显示在这里。</p>
+                  <p className="rounded-lg border border-dashed border-tavern-border-soft px-3 py-4 text-center text-[0.6875rem] text-tavern-text-muted">长记忆总结后，关键事实会显示在这里。</p>
                 )}
               </section>
             </div>

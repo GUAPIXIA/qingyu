@@ -137,7 +137,7 @@ export function SemanticRetrievalSection(props: Props) {
       <div className="mt-3 space-y-4">
         <div className="flex flex-col gap-3 rounded-lg border border-tavern-border-soft bg-tavern-bg-hover/45 p-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-tavern-text-muted">当前状态</p>
+            <p className="text-[0.6875rem] font-medium uppercase tracking-[0.14em] text-tavern-text-muted">当前状态</p>
             <p className="mt-1 text-sm font-medium text-tavern-text">
               {status.label}
               {status.repair && (
@@ -151,14 +151,15 @@ export function SemanticRetrievalSection(props: Props) {
             </p>
             <p className="mt-0.5 text-xs text-tavern-text-muted">{status.detail}</p>
           </div>
-          <div className="flex items-center gap-3">
+          {/* 修复 L3：整行 label 可点击切换 */}
+          <label className="flex items-center gap-3 cursor-pointer">
             <Toggle
               checked={semanticActive}
               onChange={(value) => { void setSemanticEnabled(value) }}
               label={SEMANTIC_LABELS.toggle}
             />
-            <p className="text-xs font-medium text-tavern-text">{SEMANTIC_LABELS.toggle} {semanticActive ? '已开启' : '已关闭'}</p>
-          </div>
+            <span className="text-xs font-medium text-tavern-text">{SEMANTIC_LABELS.toggle} {semanticActive ? '已开启' : '已关闭'}</span>
+          </label>
         </div>
         {message && <p className={cn('text-xs', message.ok ? 'text-tavern-success' : 'text-tavern-danger')}>{message.text}</p>}
 

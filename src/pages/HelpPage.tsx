@@ -316,7 +316,7 @@ export function HelpPage() {
                             <div className="flex items-center gap-2 flex-wrap">
                               <div className="font-medium text-sm text-tavern-text">{step.title}</div>
                               {step.where && (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-tavern-accent-soft text-tavern-accent font-medium">
+                                <span className="text-[0.625rem] px-1.5 py-0.5 rounded bg-tavern-accent-soft text-tavern-accent font-medium">
                                   {step.where}
                                 </span>
                               )}
@@ -347,7 +347,7 @@ export function HelpPage() {
                           <Icon className="w-3.5 h-3.5 text-tavern-accent" />
                           <span className="text-xs font-medium text-tavern-text">{f.title}</span>
                         </div>
-                        <p className="text-[11px] text-tavern-text-muted leading-relaxed">{f.desc}</p>
+                        <p className="text-[0.6875rem] text-tavern-text-muted leading-relaxed">{f.desc}</p>
                       </div>
                     )
                   })}
@@ -389,8 +389,11 @@ export function HelpPage() {
                       key={idx}
                       className="rounded-lg border border-tavern-border-soft overflow-hidden"
                     >
+                      {/* 修复 M9：手风琴补 aria-expanded/aria-controls，读屏可感知展开状态 */}
                       <button
                         onClick={() => setOpenFaq(isOpen ? null : idx)}
+                        aria-expanded={isOpen}
+                        aria-controls={`faq-panel-${idx}`}
                         className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left hover:bg-tavern-bg-hover transition-colors"
                       >
                         <span className="text-sm font-medium text-tavern-text">{f.q}</span>
@@ -402,7 +405,7 @@ export function HelpPage() {
                         />
                       </button>
                       {isOpen && (
-                        <div className="px-3 pb-3 text-sm text-tavern-text-muted leading-relaxed">
+                        <div id={`faq-panel-${idx}`} role="region" aria-label={f.q} className="px-3 pb-3 text-sm text-tavern-text-muted leading-relaxed">
                           {f.a}
                         </div>
                       )}

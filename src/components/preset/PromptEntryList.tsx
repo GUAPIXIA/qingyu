@@ -291,7 +291,7 @@ export function PromptEntryList({ preset, onChange, onOpenPreview }: PromptEntry
                       className="w-full text-left px-3 py-1.5 text-xs hover:bg-tavern-bg-hover flex flex-col"
                     >
                       <span className="text-tavern-text font-medium">{m.label}</span>
-                      <span className="text-[11px] text-tavern-text-muted">{m.description}</span>
+                      <span className="text-[0.6875rem] text-tavern-text-muted">{m.description}</span>
                     </button>
                   ))}
                 </div>
@@ -313,13 +313,13 @@ export function PromptEntryList({ preset, onChange, onOpenPreview }: PromptEntry
 
       {/* 常用模板快捷插入 */}
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
-        <span className="text-tavern-text-muted text-[11px]">快速插入模板：</span>
+        <span className="text-tavern-text-muted text-[0.6875rem]">快速插入模板：</span>
         {QUICK_ENTRY_TEMPLATES.map((tpl) => (
           <button
             key={tpl.label}
             type="button"
             onClick={() => handleAddEntry(tpl.build())}
-            className="px-2 py-0.5 rounded-md border border-tavern-border-soft text-[11px] text-tavern-text-soft hover:border-tavern-accent hover:text-tavern-accent transition-colors"
+            className="px-2 py-0.5 rounded-md border border-tavern-border-soft text-[0.6875rem] text-tavern-text-soft hover:border-tavern-accent hover:text-tavern-accent transition-colors"
           >
             + {tpl.label}
           </button>
@@ -400,30 +400,30 @@ export function PromptEntryList({ preset, onChange, onOpenPreview }: PromptEntry
                   <span className="text-xs font-medium text-tavern-text truncate">{entry.name}</span>
 
                   {entry.marker ? (
-                    <span className="px-1.5 py-0.5 rounded text-[10px] bg-tavern-bg-hover text-tavern-text-muted shrink-0">
+                    <span className="px-1.5 py-0.5 rounded text-[0.625rem] bg-tavern-bg-hover text-tavern-text-muted shrink-0">
                       {markerMeta?.category === 'qingyu' ? '轻语协议槽位' : '动态槽位'}
                     </span>
                   ) : (
-                    <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0', roleBadge.cls)}>
+                    <span className={cn('px-1.5 py-0.5 rounded text-[0.625rem] font-medium shrink-0', roleBadge.cls)}>
                       {roleBadge.label}
                     </span>
                   )}
 
                   {entry.injectionPosition === 'in_chat' && (
-                    <span className="px-1.5 py-0.5 rounded text-[10px] bg-amber-500/15 text-amber-500 shrink-0">
+                    <span className="px-1.5 py-0.5 rounded text-[0.625rem] bg-amber-500/15 text-amber-500 shrink-0">
                       @深度 {entry.injectionDepth ?? 4}
                     </span>
                   )}
 
                   {entry.injectionTrigger && entry.injectionTrigger.length > 0 && (
-                    <span className="px-1.5 py-0.5 rounded text-[10px] bg-tavern-bg-hover text-tavern-text-muted shrink-0">
+                    <span className="px-1.5 py-0.5 rounded text-[0.625rem] bg-tavern-bg-hover text-tavern-text-muted shrink-0">
                       限定时机 ({entry.injectionTrigger.length})
                     </span>
                   )}
 
                   {isProtected && (
                     <span
-                      className="inline-flex items-center gap-0.5 text-[10px] text-tavern-text-muted shrink-0"
+                      className="inline-flex items-center gap-0.5 text-[0.625rem] text-tavern-text-muted shrink-0"
                       title={entry.markerId === 'qingyuSpatial' ? '会话开启空间画板时始终兜底保护' : '核心对话槽位不可删除'}
                     >
                       <Lock className="w-3 h-3" />
@@ -432,7 +432,7 @@ export function PromptEntryList({ preset, onChange, onOpenPreview }: PromptEntry
                 </button>
 
                 {!entry.marker && (
-                  <span className="text-[11px] text-tavern-text-muted tabular-nums shrink-0">
+                  <span className="text-[0.6875rem] text-tavern-text-muted tabular-nums shrink-0">
                     {entry.content.length} 字
                   </span>
                 )}
@@ -501,7 +501,7 @@ export function PromptEntryList({ preset, onChange, onOpenPreview }: PromptEntry
               </div>
 
               {entry.marker && markerMeta && (
-                <p className="mt-1 pl-11 text-[11px] text-tavern-text-muted">
+                <p className="mt-1 pl-11 text-[0.6875rem] text-tavern-text-muted">
                   {markerMeta.description}
                 </p>
               )}
@@ -526,7 +526,7 @@ export function PromptEntryList({ preset, onChange, onOpenPreview }: PromptEntry
         >
           <Sparkles className="w-3.5 h-3.5 text-tavern-accent" />
           <span>回复预填（Assistant Prefill）</span>
-          <span className="ml-auto text-[11px] text-tavern-text-muted font-normal">
+          <span className="ml-auto text-[0.6875rem] text-tavern-text-muted font-normal">
             {preset.assistantPrefill?.trim() ? `已配置（${preset.assistantPrefill.length} 字）` : '未启用'}
           </span>
           <MorphingIcon icon={prefillOpen ? ChevronDown : ChevronRight} className="w-3 h-3" />
@@ -539,7 +539,7 @@ export function PromptEntryList({ preset, onChange, onOpenPreview }: PromptEntry
                   key={s.label}
                   type="button"
                   onClick={() => onChange({ ...preset, assistantPrefill: s.text })}
-                  className="px-2 py-0.5 rounded text-[11px] bg-tavern-bg-hover text-tavern-text-muted hover:text-tavern-accent"
+                  className="px-2 py-0.5 rounded text-[0.6875rem] bg-tavern-bg-hover text-tavern-text-muted hover:text-tavern-accent"
                 >
                   示例：{s.label}
                 </button>
@@ -552,7 +552,7 @@ export function PromptEntryList({ preset, onChange, onOpenPreview }: PromptEntry
               value={preset.assistantPrefill ?? ''}
               onChange={(e) => onChange({ ...preset, assistantPrefill: e.target.value || undefined })}
             />
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-tavern-text-muted">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[0.6875rem] text-tavern-text-muted">
               <label className="inline-flex items-center gap-1.5 cursor-pointer select-none text-tavern-text-soft">
                 <input
                   type="checkbox"
@@ -575,7 +575,7 @@ export function PromptEntryList({ preset, onChange, onOpenPreview }: PromptEntry
           className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-tavern-text-soft hover:text-tavern-accent transition-colors"
         >
           <span>跨供应商消息处理与辅助模板</span>
-          <span className="ml-auto text-[11px] text-tavern-text-muted font-normal">
+          <span className="ml-auto text-[0.6875rem] text-tavern-text-muted font-normal">
             {compatOpen ? '收起' : POST_PROCESSING_OPTIONS.find((o) => o.value === currentPostProcessing)?.label}
           </span>
           <MorphingIcon icon={compatOpen ? ChevronDown : ChevronRight} className="w-3 h-3" />
@@ -598,7 +598,7 @@ export function PromptEntryList({ preset, onChange, onOpenPreview }: PromptEntry
                 ))}
               </select>
               {currentPostHint && (
-                <p className="mt-1 text-[11px] text-tavern-text-muted">{currentPostHint}</p>
+                <p className="mt-1 text-[0.6875rem] text-tavern-text-muted">{currentPostHint}</p>
               )}
             </div>
 
