@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-14
+
+### 优化（单聊与群聊心理描写前端渲染对齐）
+
+- **共用心理描写折叠组件**：新增 `src/components/chat/ThoughtBlock.tsx`（`ThoughtBlock` 与 `MessageEmptyFallback`），单聊 `MessageBubble` 与群聊 `GroupChatMessage` 共用同一套 `<thought>` 折叠区块 UI、展开状态初始化（`autoExpandThought`）、可选中样式与无障碍标签。
+- **纯思考隔离与译文清洗对齐**：统一处理 `extractThought` 的 `isFallback` 场景，流式仅输出 `<thought>` 或无正文消息不再把内心独白泄漏/重复渲染到正文区；群聊同步补齐 `useMemo` 解析缓存、译文残留 `<thought>` 剥离及流式光标占位。
+
+### 优化（全端视觉对比度、无障碍交互与 Apple HIG 改进）
+
+- **对比度与语义 Token 升级**：全面校准深/浅双主题与六套强调色下的弱化文字、主按钮、状态色及开关轨道对比度（满足 WCAG 4.5:1 文本与 3:1 非文本图形标准）；用户/旁白气泡收敛至语义变量（`--bubble-user-*` / `--bubble-narrator-*`）并保持内容层不透明；补充 `prefers-reduced-transparency`、`prefers-contrast` 与 `prefers-reduced-motion` 完整回退。
+- **字体排版与响应式缩放**：将持久性小字地板统一提升至 `0.8125rem` 并将固定 `px` 迁移为 `rem`，完整跟随三档字号缩放；内置本地品牌字体 `ZCOOLKuaiLe-Regular.ttf`。
+- **键盘可达与浮层体系收口**：新增 `overlayRegistry.ts`（显式弹层注册表，全局 Esc 与 CSS 类名彻底解耦）与 `usePopoverKeyboard.ts`（下拉/弹出面板方向键循环、Esc 关闭与焦点归还）；全面补齐消息操作栏 `focus-within` 揭示、快捷设置抽屉、聊天/群聊/设置/世界书/预设等页面的点击热区与 `aria-*` 语义。
+
+### 优化（默认跟随系统主题与启动防闪烁）
+
+- **默认主题跟随系统**：`shared/defaults.ts` 默认主题调整为 `system`，首次启动自动适配系统明暗模式。
+- **冷启动背景色持久化**：主进程窗口状态（`electron/features/windowState.ts`、`windowControls.ts`、`main.ts`）记录上次解析的明暗主题并应用于启动窗口背景色，消除应用启动瞬间的明暗闪烁。
+
 ## [0.25.0] - 2026-12-10
 
 ### 新增（条目化 Prompt 编排器与 SillyTavern 现代预设双向兼容）
